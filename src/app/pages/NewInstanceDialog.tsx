@@ -23,6 +23,7 @@ import {
   planCreateInstance,
   toIpcError,
 } from '../../lib/ipc';
+import { useMetadata } from '../metadata';
 
 type Mode = 'create' | 'link';
 
@@ -42,11 +43,16 @@ interface Props {
  */
 export function NewInstanceDialog({ open, onOpenChange, onDone }: Props) {
   const { t } = useTranslation();
+  const { gameVersions, loaders } = useMetadata();
   const [mode, setMode] = useState<Mode>('create');
   const [name, setName] = useState('');
   const [root, setRoot] = useState('');
   const [minecraftVersion, setMinecraftVersion] = useState('');
   const [loader, setLoader] = useState('');
+  // The select's empty first option is the escape hatch to the free-text field.
+  // It starts open so a value not in the metadata lists is still typeable.
+  const [versionCustom, setVersionCustom] = useState(true);
+  const [loaderCustom, setLoaderCustom] = useState(true);
   const [plan, setPlan] = useState<CreateInstancePlanDto | null>(null);
   const [error, setError] = useState<ReturnType<typeof toIpcError> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -111,6 +117,21 @@ export function NewInstanceDialog({ open, onOpenChange, onDone }: Props) {
       setter(value);
       setPlan(null);
       setError(null);
+    };
+
+  /** A closed pick writes the token; the empty option only switches the row to
+   *  its free-text form and keeps whatever was already typed there. */
+  const chooseFromList =
+    (setter: (value: string) => void, setCustom: (custom: boolean) => void) =>
+    (value: string): void => {
+      setPlan(null);
+      setError(null);
+      if (value === '') {
+        setCustom(true);
+      } else {
+        setCustom(false);
+        setter(value);
+      }
     };
 
   /**
@@ -198,23 +219,65 @@ export function NewInstanceDialog({ open, onOpenChange, onDone }: Props) {
 
         {mode === 'create' && (
           <div className="flex gap-3.5">
-            <Field label={t('instance.dialog.fieldVersion')} className="flex-1">
-              <input
-                value={minecraftVersion}
-                onChange={(e) => change(setMinecraftVersion)(e.target.value)}
+            <Field
+              label={t('instance.dialog.fieldVersion')}
+              htmlFor="instance-version"
+              className="flex-1"
+            >
+              <select
+                id="instance-version"
                 dir="ltr"
-                aria-label={t('instance.dialog.fieldVersion')}
-                className="h-8 w-full rounded-control border border-input bg-transparent px-3 font-mono text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              />
+                value={versionCustom ? '' : minecraftVersion}
+                onChange={(e) =>
+                  chooseFromList(setMinecraftVersion, setVersionCustom)(e.target.value)
+                }
+                className="h-8 w-full rounded-control border border-input bg-surface-sunken px-2 text-body text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                <option value="">{t('instance.dialog.customValue')}</option>
+                {gameVersions.map((version) => (
+                  <option key={version} value={version}>
+                    {version}
+                  </option>
+                ))}
+              </select>
+              {versionCustom && (
+                <input
+                  value={minecraftVersion}
+                  onChange={(e) => change(setMinecraftVersion)(e.target.value)}
+                  dir="ltr"
+                  aria-label={t('instance.dialog.fieldVersion')}
+                  className="h-8 w-full rounded-control border border-input bg-transparent px-3 font-mono text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                />
+              )}
             </Field>
-            <Field label={t('instance.dialog.fieldLoader')} className="flex-1">
-              <input
-                value={loader}
-                onChange={(e) => change(setLoader)(e.target.value)}
+            <Field
+              label={t('instance.dialog.fieldLoader')}
+              htmlFor="instance-loader"
+              className="flex-1"
+            >
+              <select
+                id="instance-loader"
                 dir="ltr"
-                aria-label={t('instance.dialog.fieldLoader')}
-                className="h-8 w-full rounded-control border border-input bg-transparent px-3 font-mono text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              />
+                value={loaderCustom ? '' : loader}
+                onChange={(e) => chooseFromList(setLoader, setLoaderCustom)(e.target.value)}
+                className="h-8 w-full rounded-control border border-input bg-surface-sunken px-2 text-body text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                <option value="">{t('instance.dialog.customValue')}</option>
+                {loaders.map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </select>
+              {loaderCustom && (
+                <input
+                  value={loader}
+                  onChange={(e) => change(setLoader)(e.target.value)}
+                  dir="ltr"
+                  aria-label={t('instance.dialog.fieldLoader')}
+                  className="h-8 w-full rounded-control border border-input bg-transparent px-3 font-mono text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                />
+              )}
             </Field>
           </div>
         )}

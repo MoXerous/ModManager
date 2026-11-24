@@ -52,6 +52,7 @@
   "instance.dialog.fieldRoot": "المجلد",
   "instance.dialog.fieldVersion": "إصدار ماينكرافت",
   "instance.dialog.fieldLoader": "اللودر",
+  "instance.dialog.customValue": "قيمة مخصصة…",
   "instance.dialog.planTitle": "هذه المجلدات ستُنشأ:",
   "instance.dialog.actionPreview": "معاينة",
   "instance.dialog.actionCreate": "أنشئ المثيل",

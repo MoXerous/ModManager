@@ -52,6 +52,7 @@
   "instance.dialog.fieldRoot": "Folder",
   "instance.dialog.fieldVersion": "Minecraft version",
   "instance.dialog.fieldLoader": "Mod loader",
+  "instance.dialog.customValue": "Custom value…",
   "instance.dialog.planTitle": "These folders will be created:",
   "instance.dialog.actionPreview": "Preview",
   "instance.dialog.actionCreate": "Create instance",
