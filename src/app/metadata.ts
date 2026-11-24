@@ -44,15 +44,17 @@ export const metadataStore = {
   /** The ONE Modrinth fetch per app open. Deliberately non-blocking at startup. */
   async bootstrap(): Promise<void> {
     try {
-      commit(await refreshMetadata());
+      const next = await refreshMetadata();
+      if (next.source !== 'fallback') commit(next);
     } catch {
-      // Keep the fallback: a failed refresh must never wipe the lists.
+      // Keep the rich local defaults: a fallback must never wipe the lists.
     }
   },
   /** Re-read the snapshot core persisted, without touching the network. */
   async reload(): Promise<void> {
     try {
-      commit(await getMetadata());
+      const next = await getMetadata();
+      if (next.source !== 'fallback') commit(next);
     } catch {
       // Keep the last good snapshot.
     }
