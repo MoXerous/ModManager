@@ -77,7 +77,7 @@ fn spec_metadata_loaders_keep_name_and_project_types() {
                    {"name":"iris","supported_project_types":["shader"]}]"#;
     let got = parse_loaders(body).expect("parse");
     assert_eq!(got[0].name, "fabric");
-    assert!(got.iter().all(|l| l.supported_project_types.contains(&"mod".to_string())) == false);
+    assert!(got.iter().all(|l| l.supported_project_types.iter().any(|p| p == "mod")));
 }
 
 #[test]
@@ -174,6 +174,15 @@ pub fn parse_loaders(body: &str) -> Result<Vec<crate::providers::LoaderTag>, ser
 }
 
 /// Refresh from remote; on any error fall back to cache then to constants.
+/// Read the last cached snapshot; fall back to constants when absent.
+pub fn read_cached_or_fallback(db: &crate::db::Db) -> MetadataSnapshot {
+    if let Some(snap) = crate::db::cache::get_json::<MetadataSnapshot>(db, TAG_KEY) {
+        return MetadataSnapshot { source: "cache".to_string(), ..snap };
+    }
+    MetadataSnapshot::fallback()
+}
+
+/// Fetch from remote once, persist, and return the fresh snapshot.
 pub async fn refresh_metadata(db: &crate::db::Db, provider: &dyn crate::providers::Provider) -> MetadataSnapshot {
     if let (Ok(v), Ok(l)) = (provider.list_game_versions().await, provider.list_loaders().await) {
         let snap = MetadataSnapshot {
@@ -183,10 +192,7 @@ pub async fn refresh_metadata(db: &crate::db::Db, provider: &dyn crate::provider
         let _ = crate::db::cache::put_json(db, TAG_KEY, &snap);
         return snap;
     }
-    if let Some(snap) = crate::db::cache::get_json::<MetadataSnapshot>(db, TAG_KEY) {
-        return MetadataSnapshot { source: "cache".to_string(), ..snap };
-    }
-    MetadataSnapshot::fallback()
+    read_cached_or_fallback(db)
 }
 fn chrono_like_timestamp() -> String {
     std::time::SystemTime::now()
@@ -235,13 +241,23 @@ use crate::state::AppState;
 
 #[tauri::command]
 pub fn get_metadata(state: tauri::State<'_, AppState>) -> Result<MetadataDto, String> {
-    let snap = crate::metadata::read_cached_or_fallback(&state.db());
-    Ok(MetadataDto {
+    Ok(to_dto(crate::metadata::read_cached_or_fallback(&state.db())))
+}
+
+/// Called ONCE at app startup: fetch from Modrinth, persist to api_cache.
+#[tauri::command]
+pub async fn refresh_metadata(state: tauri::State<'_, AppState>) -> Result<MetadataDto, String> {
+    let provider = crate::providers::build(state.inner(), mm_core::providers::modrinth::PROVIDER_ID)?;
+    Ok(to_dto(crate::metadata::refresh_metadata(&state.db(), provider.as_ref()).await))
+}
+
+fn to_dto(snap: crate::metadata::MetadataSnapshot) -> MetadataDto {
+    MetadataDto {
         game_versions: snap.game_versions,
         loaders: snap.loaders,
         fetched_at: snap.fetched_at,
         source: snap.source,
-    })
+    }
 }
 ```
 
@@ -258,7 +274,7 @@ pub struct MetadataDto {
 }
 ```
 
-Register `get_metadata` in `src-tauri/src/lib.rs` `generate_handler![...]`.
+Register BOTH `get_metadata` and `refresh_metadata` in `src-tauri/src/lib.rs` `generate_handler![...]`.
 
 - [ ] **Step 2: Regenerate bindings**
 
@@ -273,12 +289,16 @@ Expected: tests pass and `src/bindings/MetadataDto.ts` exists. Commit the genera
 export function getMetadata(): Promise<MetadataDto> {
   return invoke<MetadataDto>("get_metadata");
 }
+/** Called once at startup: fetch from Modrinth and persist to api_cache. */
+export function refreshMetadata(): Promise<MetadataDto> {
+  return invoke<MetadataDto>("refresh_metadata");
+}
 ```
 
 `src/app/metadata.ts`:
 
 ```ts
-import { getMetadata } from "../lib/ipc";
+import { getMetadata, refreshMetadata } from "../lib/ipc";
 import type { MetadataDto } from "../bindings/MetadataDto";
 import { GAME_VERSIONS, LOADERS } from "./gameTarget";
 
@@ -290,14 +310,18 @@ const listeners = new Set<Listener>();
 export const metadataStore = {
   get: () => current,
   subscribe(l: Listener) { listeners.add(l); return () => listeners.delete(l); },
-  async refresh() {
+  async bootstrap() {
+    try { current = await refreshMetadata(); } catch { /* keep fallback */ }
+    listeners.forEach((l) => l());
+  },
+  async reload() {
     try { current = await getMetadata(); } catch { /* keep fallback */ }
     listeners.forEach((l) => l());
   },
 };
 ```
 
-In `src/main.tsx` after applying preferences, call `void metadataStore.refresh();` (non-blocking). `gameTarget.ts`: keep `GAME_VERSIONS`/`LOADERS` as initial constants but add a paragraph comment that they are now only the offline fallback; all consumers must import from `metadataStore`. Update `BrowsePage.tsx:32-33` to read `metadataStore.get().gameVersions/loaders` via `useSyncExternalStore`. Remove the duplicate `LOADERS` in `InstanceExport.tsx:20` and use the store.
+In `src/main.tsx` after applying preferences, call `void metadataStore.bootstrap();` (non-blocking). This is the ONE call per app open that fetches from Modrinth; all other consumers use `metadataStore.get()` / `reload()`. `gameTarget.ts`: keep `GAME_VERSIONS`/`LOADERS` as initial constants but add a paragraph comment that they are now only the offline fallback; all consumers must import from `metadataStore`. Update `BrowsePage.tsx:32-33` to read `metadataStore.get().gameVersions/loaders` via `useSyncExternalStore`. Remove the duplicate `LOADERS` in `InstanceExport.tsx:20` and use the store.
 
 - [ ] **Step 4: Build and verify**
 
