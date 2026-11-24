@@ -24,7 +24,10 @@ import {
   watchInstanceContent,
 } from '../../lib/ipc';
 import { formatBytes } from '../../lib/format';
+import { VIEW_MODES, type ViewMode } from '../browse/viewMode';
 import { type ProviderId, PROVIDERS, getGameTarget } from '../gameTarget';
+import { ContentCards } from '../instances/ContentCards';
+import { ContentList } from '../instances/ContentList';
 import { afterRescan, isForInstance, markStale, type StalenessState } from '../instances/staleness';
 import { InstanceBackup } from './InstanceBackup';
 import { InstanceExport } from './InstanceExport';
@@ -227,6 +230,9 @@ export function InstanceDetails({
   // F-168: the refresh's own failure. It must not replace the table (the rows
   // on screen are still what was last read), so it renders next to the hint.
   const [rescanError, setRescanError] = useState<IpcError | null>(null);
+  // F-165: the same three layouts Browse offers. Display only — the scanned
+  // facts and the selection set are shared, no view writes to the instance.
+  const [contentView, setContentView] = useState<ViewMode>('table');
 
   // `any` and `unknown` are sentinels, not loaders: a provider can only filter
   // by a real one. The button stays disabled and the hint says why, rather
@@ -629,9 +635,24 @@ export function InstanceDetails({
         </div>
       )}
 
+      {/* F-165: the switch sits with the list it controls, away from the
+          enable/disable/remove row above. It changes only how the same local
+          facts are laid out. */}
+      <div className="mx-5 mt-3">
+        <Segmented<ViewMode>
+          label={t('instance.content.view.label')}
+          value={contentView}
+          options={VIEW_MODES.map((mode) => ({
+            value: mode,
+            label: t(`instance.content.view.${mode}`),
+          }))}
+          onChange={setContentView}
+        />
+      </div>
+
       {total === 0 ? (
         <p className="px-5 pt-4 text-small text-muted-foreground">{t('details.empty')}</p>
-      ) : (
+      ) : contentView === 'table' ? (
         <ul className="flex flex-col gap-1.5 px-5 py-4">
           {snap.mods.map((m) => (
             <li
@@ -702,6 +723,10 @@ export function InstanceDetails({
             </li>
           ))}
         </ul>
+      ) : contentView === 'cards' ? (
+        <ContentCards mods={snap.mods} selected={selected} onSelect={toggleRow} />
+      ) : (
+        <ContentList mods={snap.mods} selected={selected} onSelect={toggleRow} />
       )}
 
       {removeOpen && (
