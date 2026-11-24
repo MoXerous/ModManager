@@ -5,6 +5,8 @@
 //! resort. No string returned here is shown to the user directly — the UI
 //! translates through i18n.
 
+use std::cmp::Ordering;
+
 #[cfg(test)]
 mod tests;
 
@@ -33,8 +35,9 @@ impl MetadataSnapshot {
     }
 }
 
-/// Only released versions, newest first. Snapshots and pre-releases are never
-/// offered as a compatibility target.
+/// Only released versions, newest first. Dotted segments are compared
+/// numerically when both parse as `u32`, otherwise as strings. Snapshots and
+/// pre-releases are never offered as a compatibility target.
 pub fn parse_game_versions(body: &str) -> Result<Vec<String>, serde_json::Error> {
     #[derive(serde::Deserialize)]
     struct Tag {
@@ -47,8 +50,31 @@ pub fn parse_game_versions(body: &str) -> Result<Vec<String>, serde_json::Error>
         .filter(|t| t.version_type == "release")
         .map(|t| t.version)
         .collect();
-    out.sort_by(|a, b| b.cmp(a));
+    out.sort_by(|a, b| compare_versions(b, a));
     Ok(out)
+}
+
+/// Ascending order for dotted versions: numeric segments compare as integers,
+/// non-numeric segments as strings, and a longer prefix sorts later.
+fn compare_versions(a: &str, b: &str) -> Ordering {
+    let mut left = a.split('.');
+    let mut right = b.split('.');
+    loop {
+        match (left.next(), right.next()) {
+            (Some(x), Some(y)) => {
+                let ord = match (x.parse::<u32>(), y.parse::<u32>()) {
+                    (Ok(l), Ok(r)) => l.cmp(&r),
+                    _ => x.cmp(y),
+                };
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+            (Some(_), None) => return Ordering::Greater,
+            (None, Some(_)) => return Ordering::Less,
+            (None, None) => return Ordering::Equal,
+        }
+    }
 }
 
 /// Only loaders usable by mods, in a stable preferred order. "Iris" and
