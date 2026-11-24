@@ -1,0 +1,116 @@
+//! Dynamic Modrinth tag metadata (game versions and mod loaders).
+//!
+//! The remote tag endpoints are the source of truth; a TTL-cached snapshot in
+//! `api_cache` keeps the UI usable offline, and fixed constants are the last
+//! resort. No string returned here is shown to the user directly — the UI
+//! translates through i18n.
+
+#[cfg(test)]
+mod tests;
+
+pub const TAG_KEY: &str = "modrinth.tags.v1";
+/// One day: tag lists change slowly and every production request is rated.
+const CACHE_TTL_SECS: i64 = 24 * 60 * 60;
+const FALLBACK_VERSIONS: [&str; 2] = ["1.21.1", "1.20.1"];
+const FALLBACK_LOADERS: [&str; 2] = ["fabric", "forge"];
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct MetadataSnapshot {
+    pub game_versions: Vec<String>,
+    pub loaders: Vec<String>,
+    pub fetched_at: String,
+    pub source: String,
+}
+
+impl MetadataSnapshot {
+    pub fn fallback() -> Self {
+        Self {
+            game_versions: FALLBACK_VERSIONS.iter().map(|s| s.to_string()).collect(),
+            loaders: FALLBACK_LOADERS.iter().map(|s| s.to_string()).collect(),
+            fetched_at: String::new(),
+            source: "fallback".to_string(),
+        }
+    }
+}
+
+/// Only released versions, newest first. Snapshots and pre-releases are never
+/// offered as a compatibility target.
+pub fn parse_game_versions(body: &str) -> Result<Vec<String>, serde_json::Error> {
+    #[derive(serde::Deserialize)]
+    struct Tag {
+        version: String,
+        version_type: String,
+    }
+    let tags: Vec<Tag> = serde_json::from_str(body)?;
+    let mut out: Vec<String> = tags
+        .into_iter()
+        .filter(|t| t.version_type == "release")
+        .map(|t| t.version)
+        .collect();
+    out.sort_by(|a, b| b.cmp(a));
+    Ok(out)
+}
+
+/// Only loaders usable by mods, in a stable preferred order. "Iris" and
+/// other shader-only tags are dropped: a mod loader dropdown must not offer
+/// targets a mod can never use.
+pub fn parse_loaders(body: &str) -> Result<Vec<crate::providers::LoaderTag>, serde_json::Error> {
+    let tags: Vec<crate::providers::LoaderTag> = serde_json::from_str(body)?;
+    let mut out: Vec<_> = tags
+        .into_iter()
+        .filter(|t| t.supported_project_types.iter().any(|p| p == "mod"))
+        .collect();
+    let order = ["fabric", "forge", "neoforge", "quilt"];
+    out.sort_by_key(|t| {
+        order
+            .iter()
+            .position(|p| *p == t.name)
+            .unwrap_or(order.len())
+    });
+    Ok(out)
+}
+
+/// Read the last cached snapshot; fall back to constants when absent, expired
+/// or corrupt.
+pub fn read_cached_or_fallback(db: &crate::db::Db) -> MetadataSnapshot {
+    if let Ok(Some(json)) = db.cache_get(TAG_KEY, CACHE_TTL_SECS) {
+        if let Ok(snap) = serde_json::from_str::<MetadataSnapshot>(&json) {
+            return MetadataSnapshot {
+                source: "cache".to_string(),
+                ..snap
+            };
+        }
+    }
+    MetadataSnapshot::fallback()
+}
+
+/// Fetch from remote once, persist, and return the fresh snapshot. Any error
+/// (transport, status, JSON) degrades to the cached snapshot, then constants.
+pub async fn refresh_metadata(
+    db: &crate::db::Db,
+    provider: &dyn crate::providers::Provider,
+) -> MetadataSnapshot {
+    if let (Ok(v), Ok(l)) = (
+        provider.list_game_versions().await,
+        provider.list_loaders().await,
+    ) {
+        let snap = MetadataSnapshot {
+            game_versions: v,
+            loaders: l.into_iter().map(|t| t.name).collect(),
+            fetched_at: chrono_like_timestamp(),
+            source: "remote".to_string(),
+        };
+        if let Ok(json) = serde_json::to_string(&snap) {
+            let _ = db.cache_set(TAG_KEY, &json);
+        }
+        return snap;
+    }
+    read_cached_or_fallback(db)
+}
+
+fn chrono_like_timestamp() -> String {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs().to_string())
+        .unwrap_or_default()
+}

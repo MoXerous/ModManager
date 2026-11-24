@@ -149,6 +149,16 @@ pub struct LatestFilter {
     pub game_versions: Vec<String>,
 }
 
+/// A Modrinth loader tag. Only provider-agnostic fields cross the trait;
+/// `supported_project_types` is what keeps shaders/resources out of a mod
+/// loader dropdown.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct LoaderTag {
+    pub name: String,
+    #[serde(default)]
+    pub supported_project_types: Vec<String>,
+}
+
 #[derive(Debug, Error)]
 pub enum ProviderError {
     #[error("provider api error {status}")]
@@ -197,4 +207,12 @@ pub trait Provider: Send + Sync {
         algo: HashAlgo,
         latest: Option<&LatestFilter>,
     ) -> Result<HashMap<String, Version>, ProviderError>;
+
+    /// Modrinth tag lists. Default impl keeps non-Modrinth providers compiling.
+    async fn list_game_versions(&self) -> Result<Vec<String>, ProviderError> {
+        Ok(Vec::new())
+    }
+    async fn list_loaders(&self) -> Result<Vec<LoaderTag>, ProviderError> {
+        Ok(Vec::new())
+    }
 }
