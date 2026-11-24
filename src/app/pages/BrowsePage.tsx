@@ -29,14 +29,13 @@ import {
 import { requestDownloadsTab } from '../downloadsTarget';
 import {
   type ProviderId,
-  GAME_VERSIONS,
-  LOADERS,
   PROVIDERS,
   getGameTarget,
   setGameTarget,
   setTargetInstance,
   useGameTarget,
 } from '../gameTarget';
+import { useMetadata } from '../metadata';
 
 interface Props {
   /** Where to send the user once a download starts: the queue is the only
@@ -82,6 +81,8 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
   // The version, the loader and the provider are shared with the queue: what
   // is filtered here is what gets installed there.
   const { gameVersion, loader, provider } = useGameTarget();
+  // The lists come from the one startup refresh, not from frozen constants.
+  const { gameVersions, loaders } = useMetadata();
   const [hits, setHits] = useState<ProjectDto[]>([]);
   // `total` is what the catalogue says exists; `loaded` is how many rows this
   // screen has asked for, which is not `hits.length` when a page repeated a
@@ -425,7 +426,7 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
               setGameTarget({ gameVersion: next });
               resetResults();
             }}
-            options={GAME_VERSIONS}
+            options={gameVersions}
             className="w-32"
           />
         </div>
@@ -439,7 +440,7 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
               setGameTarget({ loader: next });
               resetResults();
             }}
-            options={LOADERS}
+            options={loaders}
             className="w-32"
           />
         </div>

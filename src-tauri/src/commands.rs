@@ -30,6 +30,9 @@ pub mod backup;
 /// F-181: the read-only preview of the old application's data.
 pub mod legacy;
 
+/// Dynamic Modrinth tag metadata: cache read and one startup refresh.
+pub mod metadata;
+
 /// F-145: the unified, read-only operations view across kinds.
 pub mod operations;
 

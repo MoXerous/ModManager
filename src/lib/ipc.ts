@@ -34,6 +34,7 @@ import type { ModpackExportRequest } from '../bindings/ModpackExportRequest';
 import type { ModpackExportSummaryDto } from '../bindings/ModpackExportSummaryDto';
 import type { ModpackExportWriteRequest } from '../bindings/ModpackExportWriteRequest';
 import type { ModpackInstallRequest } from '../bindings/ModpackInstallRequest';
+import type { MetadataDto } from '../bindings/MetadataDto';
 import type { ModpackPlanDto } from '../bindings/ModpackPlanDto';
 import type { OperationAssessmentDto } from '../bindings/OperationAssessmentDto';
 import type { OperationsListingDto } from '../bindings/OperationsListingDto';
@@ -97,6 +98,16 @@ export interface RemoveContentRequest {
 
 export function getAppInfo(): Promise<AppInfo> {
   return invoke<AppInfo>('app_info');
+}
+
+/** The last cached tag snapshot, or the offline fallback. Never fetches. */
+export function getMetadata(): Promise<MetadataDto> {
+  return invoke<MetadataDto>('get_metadata');
+}
+
+/** Called once at startup: fetch from Modrinth and persist to api_cache. */
+export function refreshMetadata(): Promise<MetadataDto> {
+  return invoke<MetadataDto>('refresh_metadata');
 }
 
 export function searchProjects(query: SearchQuery): Promise<SearchPageDto> {

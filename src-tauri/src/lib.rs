@@ -126,6 +126,8 @@ pub fn run() -> i32 {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            commands::metadata::get_metadata,
+            commands::metadata::refresh_metadata,
             commands::search_projects,
             commands::list_project_versions,
             commands::build_install_plan,

@@ -23,7 +23,14 @@ import { useSyncExternalStore } from 'react';
 
 /** Suggestions, not a closed set: Modrinth adds versions and loaders faster
  *  than a release can ship a list, and the fields accept anything typed. The
- *  install and the search always use what is in the field, never a row here. */
+ *  install and the search always use what is in the field, never a row here.
+ *
+ *  These two constants are now ONLY the offline fallback: `src/app/metadata.ts`
+ *  copies them into its initial snapshot and replaces them with the tags
+ *  Modrinth returned at startup. Every consumer of version/loader options must
+ *  read `metadataStore.get()` (or `useMetadata()` in a component), never these
+ *  constants directly — otherwise a new version shipped by Modrinth stays
+ *  invisible until the next app release. */
 export const GAME_VERSIONS = [
   '1.21.1',
   '1.21',

@@ -28,6 +28,21 @@ impl From<mm_core::AppInfo> for AppInfo {
     }
 }
 
+/// The tag snapshot the UI needs to fill its version and loader lists.
+///
+/// `source` is stable data (`remote` | `cache` | `fallback`), not UI copy;
+/// `fetched_at` is the provider's own timestamp, never parsed here. The rename
+/// keeps the wire and the generated binding in camelCase like every other DTO.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MetadataDto {
+    pub game_versions: Vec<String>,
+    pub loaders: Vec<String>,
+    pub fetched_at: String,
+    pub source: String,
+}
+
 /// F-151: the roots this process resolved, and the state of its database.
 ///
 /// Paths cross IPC because the screen's job is to show them; they are not
