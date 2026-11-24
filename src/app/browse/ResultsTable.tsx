@@ -37,7 +37,14 @@ const WIDTHS: Record<ColumnId, number> = {
   url: 170,
 };
 
-const GRID = `grid-cols-[${COLUMN_IDS.map((id) => `${WIDTHS[id]}px`).join(' ')}]`;
+/**
+ * A real CSS declaration, not a generated `grid-cols-[...]` class: Tailwind
+ * scans source text and never emits a class built at runtime, which left the
+ * header and the rows without `display: grid` and stacked every cell.
+ */
+const gridStyle = {
+  gridTemplateColumns: COLUMN_IDS.map((id) => `${WIDTHS[id]}px`).join(' '),
+} as const;
 const MIN_WIDTH = COLUMN_IDS.reduce((sum, id) => sum + WIDTHS[id], 0);
 
 /** The sticky header's own height; the row window starts under it. */
@@ -113,7 +120,8 @@ export function ResultsTable({ rows, onOpen, onOpenUrl, onNearEnd }: Props) {
       <div style={{ minWidth: MIN_WIDTH }} role="grid" aria-rowcount={rows.length}>
         <div
           role="row"
-          className={`${GRID} sticky top-0 z-10 h-8 items-center border-b border-border bg-surface-sunken text-caption font-medium text-muted-foreground`}
+          className="grid sticky top-0 z-10 h-8 items-center border-b border-border bg-surface-sunken text-caption font-medium text-muted-foreground"
+          style={gridStyle}
         >
           {COLUMN_IDS.map((id) => (
             <div
@@ -190,7 +198,8 @@ function Row({
       // The row is the old table's row click: it opens the inspector, never
       // an install by itself.
       onClick={() => onOpen(project)}
-      className={`${GRID} h-10 cursor-pointer items-center border-b border-border text-body hover:bg-surface-sunken`}
+      className="grid h-10 cursor-pointer items-center border-b border-border text-body hover:bg-surface-sunken"
+      style={gridStyle}
     >
       <div role="gridcell" className="px-2" onClick={(e) => e.stopPropagation()}>
         {/* The old rule: a row with no resolved version cannot be selected,

@@ -18,6 +18,9 @@ import {
   queryKeyOf,
 } from '../browse/paging';
 import { ResultsTable } from '../browse/ResultsTable';
+import { ResultsCards } from '../browse/ResultsCards';
+import { ResultsList } from '../browse/ResultsList';
+import { VIEW_MODES, type ViewMode } from '../browse/viewMode';
 import { InstallPlanDialog } from './InstallPlanDialog';
 import {
   curseforgeKeyStatus,
@@ -84,6 +87,9 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
   // The lists come from the one startup refresh, not from frozen constants.
   const { gameVersions, loaders } = useMetadata();
   const [hits, setHits] = useState<ProjectDto[]>([]);
+  // How the same hits are laid out. Local UI state only: it changes no query,
+  // no selection and nothing on the wire, so it is never persisted.
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
   // `total` is what the catalogue says exists; `loaded` is how many rows this
   // screen has asked for, which is not `hits.length` when a page repeated a
   // project. Pagination follows `loaded`, so a duplicate can never skip a row.
@@ -416,6 +422,12 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
           options={PROVIDERS.map((id) => ({ value: id, label: t(`provider.${id}`) }))}
           onChange={selectProvider}
         />
+        <Segmented<ViewMode>
+          label={t('browse.view.label')}
+          value={viewMode}
+          options={VIEW_MODES.map((mode) => ({ value: mode, label: t(`browse.view.${mode}`) }))}
+          onChange={setViewMode}
+        />
         <div className="flex items-center gap-2">
           <label htmlFor="browse-version">{t('browse.fieldVersion')}</label>
           <Combobox
@@ -524,12 +536,18 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
               body={t('browse.noResultsBody')}
             />
           ) : (
-            <ResultsTable
-              rows={hits}
-              onOpen={setInspected}
-              onOpenUrl={openProjectPage}
-              onNearEnd={onNearEnd}
-            />
+            viewMode === 'table' ? (
+              <ResultsTable
+                rows={hits}
+                onOpen={setInspected}
+                onOpenUrl={openProjectPage}
+                onNearEnd={onNearEnd}
+              />
+            ) : viewMode === 'cards' ? (
+              <ResultsCards rows={hits} onOpen={setInspected} />
+            ) : (
+              <ResultsList rows={hits} onOpen={setInspected} />
+            )
           )}
         </div>
         <Inspector
