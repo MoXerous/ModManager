@@ -77,21 +77,27 @@ fn compare_versions(a: &str, b: &str) -> Ordering {
     }
 }
 
-/// Only loaders usable by mods, in a stable preferred order. "Iris" and
-/// other shader-only tags are dropped: a mod loader dropdown must not offer
-/// targets a mod can never use.
+/// Only the four loaders this app can actually write into a modpack or import
+/// from one, in a stable preferred order. The list originates from Modrinth's
+/// loader tags, but the live endpoint also returns server platforms and other
+/// names (`paper`, `bukkit`, `babric`, …) that the export and archive paths do
+/// not recognise; offering them would create an instance no modpack can carry.
+const SUPPORTED_LOADERS: [&str; 4] = ["fabric", "forge", "neoforge", "quilt"];
+
 pub fn parse_loaders(body: &str) -> Result<Vec<crate::providers::LoaderTag>, serde_json::Error> {
     let tags: Vec<crate::providers::LoaderTag> = serde_json::from_str(body)?;
     let mut out: Vec<_> = tags
         .into_iter()
-        .filter(|t| t.supported_project_types.iter().any(|p| p == "mod"))
+        .filter(|t| {
+            SUPPORTED_LOADERS.contains(&t.name.as_str())
+                && t.supported_project_types.iter().any(|p| p == "mod")
+        })
         .collect();
-    let order = ["fabric", "forge", "neoforge", "quilt"];
     out.sort_by_key(|t| {
-        order
+        SUPPORTED_LOADERS
             .iter()
             .position(|p| *p == t.name)
-            .unwrap_or(order.len())
+            .unwrap_or(SUPPORTED_LOADERS.len())
     });
     Ok(out)
 }
@@ -112,6 +118,9 @@ pub fn read_cached_or_fallback(db: &crate::db::Db) -> MetadataSnapshot {
 
 /// Fetch from remote once, persist, and return the fresh snapshot. Any error
 /// (transport, status, JSON) degrades to the cached snapshot, then constants.
+/// A parseable but empty tag list is not a usable snapshot either: persisting
+/// it would empty both dropdowns until the next launch, so it degrades the
+/// same way and leaves any previously cached snapshot untouched.
 pub async fn refresh_metadata(
     db: &crate::db::Db,
     provider: &dyn crate::providers::Provider,
@@ -120,16 +129,18 @@ pub async fn refresh_metadata(
         provider.list_game_versions().await,
         provider.list_loaders().await,
     ) {
-        let snap = MetadataSnapshot {
-            game_versions: v,
-            loaders: l.into_iter().map(|t| t.name).collect(),
-            fetched_at: chrono_like_timestamp(),
-            source: "remote".to_string(),
-        };
-        if let Ok(json) = serde_json::to_string(&snap) {
-            let _ = db.cache_set(TAG_KEY, &json);
+        if !v.is_empty() && !l.is_empty() {
+            let snap = MetadataSnapshot {
+                game_versions: v,
+                loaders: l.into_iter().map(|t| t.name).collect(),
+                fetched_at: chrono_like_timestamp(),
+                source: "remote".to_string(),
+            };
+            if let Ok(json) = serde_json::to_string(&snap) {
+                let _ = db.cache_set(TAG_KEY, &json);
+            }
+            return snap;
         }
-        return snap;
     }
     read_cached_or_fallback(db)
 }

@@ -50,9 +50,10 @@ export function NewInstanceDialog({ open, onOpenChange, onDone }: Props) {
   const [minecraftVersion, setMinecraftVersion] = useState('');
   const [loader, setLoader] = useState('');
   // The select's empty first option is the escape hatch to the free-text field.
-  // It starts open so a value not in the metadata lists is still typeable.
-  const [versionCustom, setVersionCustom] = useState(true);
-  const [loaderCustom, setLoaderCustom] = useState(true);
+  // It starts closed so the metadata-backed lists are what the user sees; the
+  // escape hatch is only entered by explicitly choosing "Custom value…".
+  const [versionCustom, setVersionCustom] = useState(false);
+  const [loaderCustom, setLoaderCustom] = useState(false);
   const [plan, setPlan] = useState<CreateInstancePlanDto | null>(null);
   const [error, setError] = useState<ReturnType<typeof toIpcError> | null>(null);
   const [busy, setBusy] = useState(false);

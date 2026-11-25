@@ -85,7 +85,7 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
   // is filtered here is what gets installed there.
   const { gameVersion, loader, provider } = useGameTarget();
   // The lists come from the one startup refresh, not from frozen constants.
-  const { gameVersions, loaders } = useMetadata();
+  const { gameVersions, loaders, source } = useMetadata();
   const [hits, setHits] = useState<ProjectDto[]>([]);
   // How the same hits are laid out. Local UI state only: it changes no query,
   // no selection and nothing on the wire, so it is never persisted.
@@ -457,6 +457,12 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
           />
         </div>
       </div>
+      {/* Where the two facet lists came from. A one-line, low-emphasis note:
+          a stale cache or the built-in list is honest information, not an
+          error, and it must not move any control in RTL. */}
+      <p className="mt-1 text-caption text-muted-foreground">
+        {t(`metadata.source.${source}`)}
+      </p>
       {instances.length > 0 && (
         <label className="mt-2.5 flex items-center gap-2 text-small text-muted-foreground">
           {t('browse.target')}
