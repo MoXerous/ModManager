@@ -47,7 +47,7 @@ function classTitle(m: LocalFactDto, t: TFunction): string | undefined {
   return parts.length > 0 ? parts.join(' ') : undefined;
 }
 
-/** F-165-style card view for local facts: one card per scanned file. */
+/** Card view for local facts: one card per scanned file. */
 export function ContentCards({ mods, selected, onSelect }: InstalledContentProps) {
   const { t } = useTranslation();
   return (

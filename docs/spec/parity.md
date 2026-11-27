@@ -288,7 +288,7 @@
 | **F-162** | شريط تنقّل + صفحات مكدّسة | Keep | M2 | بلا أثر | — |
 | **F-163** | لوحة **Home** | Drop | — | متروك | — |
 | **F-164** | صفحة Discover | Keep | M2 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/providers/modrinth.rs، src-tauri/src/commands/tests/browse_tests.rs (+1) · كود: core/src/providers/modrinth.rs، src-tauri/src/commands.rs (+5) · اختبار (ذكر): src-tauri/src/commands/tests/browse_tests.rs، src/app/browse/selectionStore.test.ts |
-| **F-165** | جدول نتائج (13 عموداً) | Keep | M2 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/providers/curseforge/mod.rs، core/src/providers/modrinth.rs (+4) · كود: core/src/providers/curseforge/mod.rs، core/src/providers/modrinth.rs (+12) · اختبار (ذكر): src-tauri/src/commands/tests/browse_tests.rs، src/app/browse/columns.test.ts (+2) |
+| **F-165** | جدول نتائج (13 عموداً) | Keep | M2 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/providers/curseforge/mod.rs، core/src/providers/modrinth.rs (+4) · كود: core/src/providers/curseforge/mod.rs، core/src/providers/modrinth.rs (+11) · اختبار (ذكر): src-tauri/src/commands/tests/browse_tests.rs، src/app/browse/columns.test.ts (+2) |
 | **F-166** | ترقيم «Load more» | Keep | M2 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: src/app/browse/paging.test.ts · كود: src/app/browse/ResultsTable.tsx، src/app/browse/paging.ts (+1) · اختبار (ذكر): src/app/browse/paging.test.ts |
 | **F-167** | **سجلّ تنقّل 32 مدخلاً** | Drop | — | متروك | — |
 | **F-168** | **مراقب نظام الملفات (تلميح)** | Keep | M2 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/watcher.rs، src-tauri/src/commands/watch/tests.rs (+1) · كود: core/src/watcher.rs، src-tauri/src/commands.rs (+12) · اختبار (ذكر): src/app/instances/staleness.test.ts |

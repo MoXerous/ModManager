@@ -323,15 +323,6 @@ impl AppState {
         self.paths.config_dir()
     }
 
-    /// The database handle itself, for a command that must hand `&Db` to core.
-    ///
-    /// `with_db` is enough for a synchronous core call, but the metadata
-    /// refresh is async *and* writes through `Db`: its caller takes the guard
-    /// inside a blocking task and never holds it across an `await`.
-    pub(crate) fn db_handle(&self) -> Arc<Mutex<Db>> {
-        self.db.clone()
-    }
-
     /// The root of the private config directory a test state owns.
     ///
     /// Test seam: the isolation test reads it to prove the status path is

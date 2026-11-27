@@ -1,4 +1,7 @@
-use super::{parse_game_versions, parse_loaders, refresh_metadata, MetadataSnapshot, TAG_KEY};
+use super::{
+    fetch_metadata, parse_game_versions, parse_loaders, persist_metadata, refresh_metadata,
+    MetadataSnapshot, TAG_KEY,
+};
 use crate::db::open as open_db;
 use crate::providers::ModrinthClient;
 use wiremock::matchers::{method, path};
@@ -83,4 +86,47 @@ async fn spec_metadata_empty_remote_tags_fall_back_without_persisting() {
     assert_eq!(again.source, "cache");
     assert_eq!(again.game_versions, cached.game_versions);
     assert_eq!(again.loaders, cached.loaders);
+}
+
+/// The split seam must be independently usable: fetch takes no `Db` (so no
+/// mutex is held across HTTP), and persist writes exactly what fetch returned.
+#[tokio::test]
+async fn spec_metadata_fetch_and_persist_seams_work_apart() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/tag/game_version"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(r#"[{"version":"1.21.1","version_type":"release"}]"#),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/tag/loader"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(r#"[{"name":"fabric","supported_project_types":["mod"]}]"#),
+        )
+        .mount(&server)
+        .await;
+
+    let dir = crate::test_tempdir();
+    let db = open_db(&dir.path().join("seams.sqlite")).expect("db");
+    let client = ModrinthClient::with_base(&server.uri()).expect("client");
+
+    let fetched = fetch_metadata(&client).await.expect("a usable snapshot");
+    assert_eq!(fetched.source, "remote");
+    assert!(!fetched.fetched_at.is_empty());
+    // Nothing has been written yet: the caller decides when to take the DB.
+    assert_eq!(db.cache_get(TAG_KEY, 86400).expect("cache"), None);
+
+    persist_metadata(&db, &fetched);
+    let stored: MetadataSnapshot = serde_json::from_str(
+        &db.cache_get(TAG_KEY, 86400)
+            .expect("cache")
+            .expect("persisted snapshot"),
+    )
+    .expect("stored json");
+    assert_eq!(stored.game_versions, fetched.game_versions);
+    assert_eq!(stored.loaders, fetched.loaders);
 }

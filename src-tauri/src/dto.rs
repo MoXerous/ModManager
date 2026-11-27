@@ -31,8 +31,9 @@ impl From<mm_core::AppInfo> for AppInfo {
 /// The tag snapshot the UI needs to fill its version and loader lists.
 ///
 /// `source` is stable data (`remote` | `cache` | `fallback`), not UI copy;
-/// `fetched_at` is the provider's own timestamp, never parsed here. The rename
-/// keeps the wire and the generated binding in camelCase like every other DTO.
+/// `fetched_at` is generated locally when the snapshot was fetched, not a
+/// provider timestamp, and is never parsed here. The rename keeps the wire and
+/// the generated binding in camelCase like every other DTO.
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

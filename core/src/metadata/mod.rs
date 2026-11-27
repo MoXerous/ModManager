@@ -116,33 +116,56 @@ pub fn read_cached_or_fallback(db: &crate::db::Db) -> MetadataSnapshot {
     MetadataSnapshot::fallback()
 }
 
+/// Fetch both tag lists over the network and build a snapshot. This is the
+/// async half of the seam: it takes no `Db`, so a caller can run it without
+/// holding the database mutex. `None` covers transport/status/JSON errors and
+/// parseable-but-empty lists — neither is a snapshot worth persisting.
+pub async fn fetch_metadata(provider: &dyn crate::providers::Provider) -> Option<MetadataSnapshot> {
+    let (Ok(versions), Ok(loaders)) = (
+        provider.list_game_versions().await,
+        provider.list_loaders().await,
+    ) else {
+        return None;
+    };
+    if versions.is_empty() || loaders.is_empty() {
+        return None;
+    }
+    Some(MetadataSnapshot {
+        game_versions: versions,
+        loaders: loaders.into_iter().map(|t| t.name).collect(),
+        fetched_at: chrono_like_timestamp(),
+        source: "remote".to_string(),
+    })
+}
+
+/// Persist a snapshot built by `fetch_metadata`. Kept synchronous and separate
+/// from the fetch so callers hold the database guard only for this short write.
+pub fn persist_metadata(db: &crate::db::Db, snap: &MetadataSnapshot) {
+    if let Ok(json) = serde_json::to_string(snap) {
+        let _ = db.cache_set(TAG_KEY, &json);
+    }
+}
+
 /// Fetch from remote once, persist, and return the fresh snapshot. Any error
 /// (transport, status, JSON) degrades to the cached snapshot, then constants.
 /// A parseable but empty tag list is not a usable snapshot either: persisting
 /// it would empty both dropdowns until the next launch, so it degrades the
 /// same way and leaves any previously cached snapshot untouched.
+///
+/// This wrapper stays for callers that have no reason to split the seam (the
+/// CLI and the core tests); the Tauri command uses `fetch_metadata` and
+/// `persist_metadata` directly so no network call happens under the DB lock.
 pub async fn refresh_metadata(
     db: &crate::db::Db,
     provider: &dyn crate::providers::Provider,
 ) -> MetadataSnapshot {
-    if let (Ok(v), Ok(l)) = (
-        provider.list_game_versions().await,
-        provider.list_loaders().await,
-    ) {
-        if !v.is_empty() && !l.is_empty() {
-            let snap = MetadataSnapshot {
-                game_versions: v,
-                loaders: l.into_iter().map(|t| t.name).collect(),
-                fetched_at: chrono_like_timestamp(),
-                source: "remote".to_string(),
-            };
-            if let Ok(json) = serde_json::to_string(&snap) {
-                let _ = db.cache_set(TAG_KEY, &json);
-            }
-            return snap;
+    match fetch_metadata(provider).await {
+        Some(snap) => {
+            persist_metadata(db, &snap);
+            snap
         }
+        None => read_cached_or_fallback(db),
     }
-    read_cached_or_fallback(db)
 }
 
 fn chrono_like_timestamp() -> String {

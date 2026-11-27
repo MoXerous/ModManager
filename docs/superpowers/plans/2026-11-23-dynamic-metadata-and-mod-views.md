@@ -14,7 +14,7 @@
 - `AGENTS.md §5.8`: لا `unwrap()`/`expect()` في كود الإنتاج.
 - `AGENTS.md §5.9`: لا نصوص واجهة ثابتة — مفاتيح i18n في `en.json` و`ar.json`، RTL سليم.
 - `AGENTS.md §5.4`: أي تغيير معلن، لا كتابة قبل المعاينة حيث ينطبق.
-- لا تبعيات جديدة. لا تعديل على `D:\latest_project`. لا تعديل على `docs/spec/feature-parity.json` / `parity.md` / `feature-parity.md`.
+- لا تبعيات جديدة. لا تعديل على `D:\latest_project`. لا تعديل على `docs/spec/feature-parity.json` / `feature-parity.md` (مستندان مُراجَعان للقراءة فقط). أمّا `docs/spec/parity.md` فهو مخرَج مُولَّد: يُسمح بإعادة توليده فقط عند تغيّر عدد أدلة الكود/الاختبار دون تغيير أي حكم (verdict)، كما حدث في الـcommit `2f614b5` (عدد أدلة كود F-165 من +8 إلى +12). لا يُعدَّل يدويًا ولا يُستخدم لتغيير قرار.
 - كل اختبار متصفّح: `snapshot` + `console(level=error)` + `screenshot`؛ صفر مفاتيح خامّة وصفر أخطاء console.
 - الفرع: `feat/dynamic-metadata-views` (موجود، الأساس `ecf6821`).
 - مصطلح `source` ∈ `remote | cache | fallback`.

@@ -4,8 +4,6 @@
 //! in `mm-core`. `refresh_metadata` is called once at startup, and the UI
 //! reads the persisted result through `get_metadata` afterwards.
 
-use std::sync::{Arc, Mutex, PoisonError};
-
 use mm_core::db::Db;
 use mm_core::providers::Provider;
 
@@ -31,30 +29,30 @@ pub async fn get_metadata(state: tauri::State<'_, AppState>) -> Result<MetadataD
 pub async fn refresh_metadata(state: tauri::State<'_, AppState>) -> Result<MetadataDto, IpcError> {
     let provider =
         crate::providers::build(state.inner(), mm_core::providers::modrinth::PROVIDER_ID)?;
-    refresh_metadata_with(state.db_handle(), provider).await
+    refresh_with_provider(state.inner(), provider).await
 }
 
-/// The body of `refresh_metadata`, with the database handle and provider as
-/// parameters so the bridge can be exercised against wiremock.
+/// The body of `refresh_metadata`, with the provider injected so the bridge can
+/// be exercised against wiremock.
 ///
-/// The core call fetches over HTTP and writes to SQLite. It runs inside one
-/// blocking task: the async worker is never blocked, and the `Db` guard never
-/// crosses an `await` in this command. Driving the async call with the runtime
-/// handle is the only way to reuse core's single `refresh_metadata` seam
-/// without adding a dependency or duplicating its cache policy here.
-pub(crate) async fn refresh_metadata_with(
-    db: Arc<Mutex<Db>>,
+/// The two halves are deliberately separated: `fetch_metadata` awaits both
+/// HTTP calls with **no database guard held**, then `with_db` takes the guard
+/// only for the short cache read/write. Holding the mutex across the fetch
+/// would stall every other DB-backed command for the whole network timeout.
+pub(crate) async fn refresh_with_provider(
+    state: &AppState,
     provider: Box<dyn Provider>,
 ) -> Result<MetadataDto, IpcError> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let guard = db.lock().unwrap_or_else(PoisonError::into_inner);
-        let snapshot = tauri::async_runtime::handle().block_on(
-            mm_core::metadata::refresh_metadata(&guard, provider.as_ref()),
-        );
-        to_dto(snapshot)
-    })
-    .await
-    .map_err(|e| IpcError::internal(format!("metadata refresh task failed: {e}")))
+    let fetched = mm_core::metadata::fetch_metadata(provider.as_ref()).await;
+    state
+        .with_db(move |db| match fetched {
+            Some(snap) => {
+                mm_core::metadata::persist_metadata(db, &snap);
+                Ok(to_dto(snap))
+            }
+            None => Ok(get_metadata_at(db)),
+        })
+        .await
 }
 
 fn to_dto(snap: mm_core::metadata::MetadataSnapshot) -> MetadataDto {
@@ -126,38 +124,55 @@ mod tests {
         state.with_db(|db| Ok(get_metadata_at(db))).await
     }
 
+    async fn server_with(bodies: [(&str, u16, &str); 2], expected: u64) -> MockServer {
+        let server = MockServer::start().await;
+        for (tag_path, status, body) in bodies {
+            Mock::given(method("GET"))
+                .and(path(tag_path))
+                .respond_with(ResponseTemplate::new(status).set_body_string(body))
+                .expect(expected)
+                .mount(&server)
+                .await;
+        }
+        server
+    }
+
+    fn client_for(server: &MockServer) -> Box<dyn Provider> {
+        Box::new(
+            mm_core::providers::ModrinthClient::with_base(&server.uri())
+                .expect("a loopback client"),
+        )
+    }
+
     /// One startup refresh fetches both tag lists and leaves a snapshot the
     /// read command can serve afterwards. The endpoints are wiremock, so no
     /// test reaches the real Modrinth API.
     #[test]
     fn spec_metadata_refresh_fetches_once_and_persists_the_snapshot() {
         tauri::async_runtime::block_on(async {
-            let server = MockServer::start().await;
-            Mock::given(method("GET"))
-                .and(path("/tag/game_version"))
-                .respond_with(ResponseTemplate::new(200).set_body_string(
-                    r#"[{"version":"1.20.1","version_type":"release"},
-                        {"version":"1.21.1","version_type":"release"},
-                        {"version":"1.21.1-rc1","version_type":"snapshot"}]"#,
-                ))
-                .expect(1)
-                .mount(&server)
-                .await;
-            Mock::given(method("GET"))
-                .and(path("/tag/loader"))
-                .respond_with(ResponseTemplate::new(200).set_body_string(
-                    r#"[{"name":"forge","supported_project_types":["mod"]},
-                        {"name":"fabric","supported_project_types":["mod"]},
-                        {"name":"iris","supported_project_types":["shader"]}]"#,
-                ))
-                .expect(1)
-                .mount(&server)
-                .await;
+            let server = server_with(
+                [
+                    (
+                        "/tag/game_version",
+                        200,
+                        r#"[{"version":"1.20.1","version_type":"release"},
+                         {"version":"1.21.1","version_type":"release"},
+                         {"version":"1.21.1-rc1","version_type":"snapshot"}]"#,
+                    ),
+                    (
+                        "/tag/loader",
+                        200,
+                        r#"[{"name":"forge","supported_project_types":["mod"]},
+                         {"name":"fabric","supported_project_types":["mod"]},
+                         {"name":"iris","supported_project_types":["shader"]}]"#,
+                    ),
+                ],
+                1,
+            )
+            .await;
 
-            let client = mm_core::providers::ModrinthClient::with_base(&server.uri())
-                .expect("a loopback client");
             let (_dir, state) = state();
-            let fresh = refresh_metadata_with(state.db_handle(), Box::new(client))
+            let fresh = refresh_with_provider(&state, client_for(&server))
                 .await
                 .expect("refresh");
 
@@ -171,6 +186,85 @@ mod tests {
             assert_eq!(cached.source, "cache");
             assert_eq!(cached.game_versions, fresh.game_versions);
             assert_eq!(cached.loaders, fresh.loaders);
+        });
+    }
+
+    /// A parseable but empty list is not a snapshot: the old cache row must
+    /// survive byte-for-byte, and the answer is relabelled `cache`.
+    #[test]
+    fn spec_metadata_refresh_with_empty_tags_keeps_the_previous_cache() {
+        tauri::async_runtime::block_on(async {
+            let server = server_with(
+                [("/tag/game_version", 200, "[]"), ("/tag/loader", 200, "[]")],
+                1,
+            )
+            .await;
+            let (_dir, state) = state();
+            let cached = mm_core::metadata::MetadataSnapshot {
+                game_versions: vec!["1.20.1".to_string()],
+                loaders: vec!["forge".to_string()],
+                fetched_at: "7".to_string(),
+                source: "remote".to_string(),
+            };
+            let body = serde_json::to_string(&cached).expect("json");
+            let seed = body.clone();
+            state
+                .with_db(move |db| {
+                    db.cache_set(mm_core::metadata::TAG_KEY, &seed)
+                        .map_err(IpcError::internal)
+                })
+                .await
+                .expect("seed the cache");
+
+            let answer = refresh_with_provider(&state, client_for(&server))
+                .await
+                .expect("refresh");
+            assert_eq!(answer.source, "cache");
+            assert_eq!(answer.game_versions, cached.game_versions);
+            assert_eq!(answer.loaders, cached.loaders);
+
+            let stored = state
+                .with_db(|db| {
+                    Ok(db
+                        .cache_get(mm_core::metadata::TAG_KEY, 86400)
+                        .map_err(IpcError::internal)?
+                        .unwrap_or_default())
+                })
+                .await
+                .expect("read the raw cache row");
+            assert_eq!(stored, body, "an empty fetch must not rewrite the cache");
+        });
+    }
+
+    /// A corrupt row cannot be parsed, and a failed fetch cannot replace it:
+    /// the answer is the fixed fallback, never a half-built snapshot.
+    #[test]
+    fn spec_metadata_refresh_with_corrupt_cache_falls_back() {
+        tauri::async_runtime::block_on(async {
+            // The provider retries once on a server error, so two hits each.
+            let server = server_with(
+                [
+                    ("/tag/game_version", 500, "unavailable"),
+                    ("/tag/loader", 500, "unavailable"),
+                ],
+                2,
+            )
+            .await;
+            let (_dir, state) = state();
+            state
+                .with_db(|db| {
+                    db.cache_set(mm_core::metadata::TAG_KEY, "{not json")
+                        .map_err(IpcError::internal)
+                })
+                .await
+                .expect("seed a corrupt cache row");
+
+            let answer = refresh_with_provider(&state, client_for(&server))
+                .await
+                .expect("refresh");
+            assert_eq!(answer.source, "fallback");
+            assert!(answer.game_versions.contains(&"1.21.1".to_string()));
+            assert!(answer.loaders.contains(&"fabric".to_string()));
         });
     }
 }

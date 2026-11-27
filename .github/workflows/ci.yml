@@ -77,6 +77,9 @@ jobs:
       - name: Audit findings up to date
         run: pnpm audit:check
 
+      - name: Audit report generator tests
+        run: pnpm audit:test
+
   # M1's gate (foundations.md §10.2): install a real mod set from the command
   # line, on both systems, with every hash verified. Nothing else here proves
   # that — the rest of the suite runs against wiremock, so the download path,
