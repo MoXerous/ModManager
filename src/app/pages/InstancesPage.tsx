@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { TriangleAlert, CircleDashed, Plus } from 'lucide-react';
 import { cn } from 'cn';
@@ -23,7 +24,7 @@ import { NewInstanceDialog } from './NewInstanceDialog';
 function scannedLabel(
   row: InstanceSummaryDto,
   locale: string,
-  t: (key: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
 ): string {
   if (row.scannedAt === null || row.scannedAt === undefined) {
     return t('page.instances.neverScanned');
