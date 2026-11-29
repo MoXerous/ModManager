@@ -25,12 +25,12 @@ tauri-plugin-dialog = "2"
 # because `modpack::archive::read_pack` takes a `zip::ZipArchive<R>` — the pack
 # commands have to open the file themselves, and inventing a second reader in
 # core just to hide this type would be the seam for its own sake.
-zip = "9.0.4"
+zip = "9.9.0"
 # Not a new download: `mm-core` already depends on it and this crate already
 # used it in tests. The pack commands hash the archive they read (SHA-512) so a
 # file swapped between the plan and the apply is refused, which is a production
 # need, not a test one.
-sha2 = "0.11.1"
+sha2 = "0.11.2"
 
 [dev-dependencies]
 tempfile = "3.27.0"
@@ -38,7 +38,7 @@ tempfile = "3.27.0"
 # the compiled crates: core's own tests already build tokio with `macros` and
 # mm-core depends on async-trait. The export command tests need them to drive
 # core's async `Provider` trait without a network.
-tokio = { version = "1.53.3", features = ["macros", "rt"] }
+tokio = { version = "1.54.1", features = ["macros", "rt"] }
 async-trait = "0.1.92"
 # `test` is an empty feature: it adds no dependency and downloads nothing. It
 # brings `tauri::test::mock_builder`, which is how `execute_install` gets
@@ -50,7 +50,7 @@ wiremock = "0.6.5"
 # features, so the compiled library is reused. The legacy scan tests need to
 # create a real old-format database; fabricating one through another API would
 # prove the mapping against a shape the old application never wrote.
-rusqlite = { version = "0.40.2", features = ["bundled", "backup"] }
+rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
 # Already in the workspace through mm-core, so it downloads nothing. The
 # fixture has to be a real zip (the verifier checks ZIP magic on a .jar) and
 # its sha1 has to be computed, not guessed, or the download correctly fails
