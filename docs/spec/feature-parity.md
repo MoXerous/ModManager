@@ -58,7 +58,7 @@
 | المعرّف | السلوك | القرار | المرحلة | الحالة | الدليل |
 |---|---|---|---|---|---|
 | **F-020** | تنزيل جماعي بتقدّم مجمَّع | Keep | M1 | حاضر — مُراجَع | core/src/downloader/batch.rs::execute_batch · src-tauri/src/progress.rs::batch_to_dto · src/app/pages/DownloadsPage.tsx::BatchBar |
-| **F-021** | ملف `.part` ثم إعادة تسمية ذرّية | Keep | M1 | حاضر — بتتبّعِ اختبار | اختبار بمعرّف: core/src/downloader/client.rs، core/src/safety/atomic.rs · كود: core/src/safety/atomic.rs |
+| **F-021** | ملف `.part` ثم إعادة تسمية ذرّية | Keep | M1 | حاضر — بتتبّعِ اختبار | اختبار بمعرّف: core/src/downloader/batch.rs، core/src/downloader/batch_tests.rs (+2) · كود: core/src/downloader/client.rs، core/src/safety/atomic.rs · اختبار (ذكر): core/src/downloader/batch_tests.rs |
 | **F-022** | التحقق SHA-1 + SHA-512 | Keep | M1 | حاضر — مُراجَع | core/src/downloader/client.rs::Downloader::verify_streamed · core/src/downloader/client.rs::Downloader::verify_and_commit · core/src/downloader/client.rs::hash_file · core/src/downloader/client.rs::check_file · core/src/downloader/client.rs::remove_part_quiet |
 | **F-023** | فحص المساحة قبل الطلب | Keep | M1 | حاضر — بتتبّعِ اختبار | اختبار بمعرّف: core/src/downloader/client.rs |
 | **F-024** | **عتبة المساحة دقيقة بلا هامش** | Defer | M1 | مؤجَّل (قرارُ المواصفة) | — |
@@ -226,7 +226,7 @@
 
 | المعرّف | السلوك | القرار | المرحلة | الحالة | الدليل |
 |---|---|---|---|---|---|
-| **F-148** | تنقية الأسرار من السجلات | Keep | M1 | حاضر — بتتبّعِ اختبار | اختبار بمعرّف: core/src/logging/sanitize.rs · كود: core/src/logging/sanitize.rs |
+| **F-148** | تنقية الأسرار من السجلات | Keep | M1 | حاضر — بتتبّعِ اختبار | اختبار بمعرّف: core/src/logging/sanitize.rs · كود: core/src/logging/sanitize.rs، src/lib/numberFormatter.mjs |
 | **F-149** | **السجل المحلي كامل وغير منقّى** | Keep | M1 | حاضر — بتتبّعِ اختبار | اختبار بمعرّف: core/src/logging/mod.rs · كود: core/src/logging/mod.rs، core/src/logging/report.rs (+2) |
 | **F-150** | **فشل مغلق بلا مخرج خام** | Keep | M1 | حاضر — مُراجَع | core/src/logging/sanitize.rs::Policy · core/src/logging/sanitize.rs::verify_redacted · core/src/logging/report.rs::write_report · core/src/logging/report.rs::discard · src-tauri/src/state.rs::dialog_text |
 ### settings

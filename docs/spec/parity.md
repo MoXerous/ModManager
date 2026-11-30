@@ -259,7 +259,7 @@
 
 | المعرّف | البند | القرار | المرحلة | الأثر | الدليل |
 |---|---|---|---|---|---|
-| **F-148** | تنقية الأسرار من السجلات | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/logging/sanitize.rs · كود: core/src/logging/sanitize.rs |
+| **F-148** | تنقية الأسرار من السجلات | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/logging/sanitize.rs · كود: core/src/logging/sanitize.rs، src/lib/numberFormatter.mjs |
 | **F-149** | **السجل المحلي كامل وغير منقّى** | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/logging/mod.rs · كود: core/src/logging/mod.rs، core/src/logging/report.rs (+2) |
 | **F-150** | **فشل مغلق بلا مخرج خام** | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/logging/report.rs، core/src/logging/sanitize.rs (+2) · كود: core/src/logging/mod.rs، core/src/logging/report.rs (+3) |
 ### settings
