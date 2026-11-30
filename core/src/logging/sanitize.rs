@@ -10,6 +10,8 @@
 //! secret. Callers that write a file someone else may read go through
 //! [`super::report`], which aborts the whole report on the first error.
 
+use std::borrow::Cow;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
 use thiserror::Error;
 
@@ -195,10 +197,49 @@ fn is_path_field(key: &str) -> bool {
         .any(|s| n.ends_with(s))
 }
 
+/// Set when a static (or escaped policy-derived) pattern fails to compile.
+/// Sanitisation is fail-closed: `Policy::apply` refuses to hand back text
+/// whose redaction pass may have been skipped.
+static STATIC_PATTERN_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// A compiled pattern whose failure is a typed value, never a panic.
+///
+/// Every pattern here is a source literal or a `regex::escape`d policy value,
+/// so a compile failure can only mean a code regression. Still, production
+/// code must not `unwrap()`/`expect()` (AGENTS.md §5.8): on `Err` the pass is
+/// skipped, the flag above is set, and the caller gets `SanitizeError` rather
+/// than text that might carry a secret.
+struct StaticRegex(Option<regex::Regex>);
+
+impl StaticRegex {
+    fn new(pattern: &str) -> Self {
+        match regex::Regex::new(pattern) {
+            Ok(re) => Self(Some(re)),
+            Err(_) => {
+                STATIC_PATTERN_FAILED.store(true, Ordering::Release);
+                Self(None)
+            }
+        }
+    }
+
+    fn replace_all<'h, R>(&'h self, haystack: &'h str, rep: R) -> Cow<'h, str>
+    where
+        R: regex::Replacer,
+    {
+        match &self.0 {
+            Some(re) => re.replace_all(haystack, rep),
+            None => Cow::Borrowed(haystack),
+        }
+    }
+
+    fn captures<'h>(&self, haystack: &'h str) -> Option<regex::Captures<'h>> {
+        self.0.as_ref().and_then(|re| re.captures(haystack))
+    }
+}
+
 macro_rules! re {
     ($pat:literal) => {{
-        static RE: LazyLock<regex::Regex> =
-            LazyLock::new(|| regex::Regex::new($pat).expect("static pattern"));
+        static RE: LazyLock<StaticRegex> = LazyLock::new(|| StaticRegex::new($pat));
         &*RE
     }};
 }
@@ -358,6 +399,14 @@ impl Policy {
             None => sanitize_plain(input, &self.homes, &self.users),
         };
         verify_redacted(&safe, &self.homes, &self.users)?;
+        // A pattern that failed to compile means a pass was skipped. Fail
+        // closed instead of returning text that may still carry a secret.
+        if STATIC_PATTERN_FAILED.load(Ordering::Acquire) {
+            return Err(SanitizeError::InvalidPolicy {
+                field: "static pattern",
+                reason: "a redaction pattern failed to compile; text was not shared",
+            });
+        }
         Ok(safe)
     }
 }
@@ -581,8 +630,7 @@ fn redact_home_paths(input: &str, homes: &[String]) -> String {
             continue;
         }
         if matches!(home.as_bytes(), [a, b':', _, ..] if a.is_ascii_alphabetic()) {
-            let pat = regex::Regex::new(&format!("(?i){}", regex::escape(&home)))
-                .expect("static pattern");
+            let pat = re_raw(&format!("(?i){}", regex::escape(&home)));
             safe = pat.replace_all(&safe, REDACTED_HOME).into_owned();
         } else {
             safe = safe.replace(&home, REDACTED_HOME);
@@ -620,8 +668,8 @@ fn redact_user_segments(input: &str, users: &[String]) -> String {
     safe
 }
 
-fn re_raw(pat: &str) -> regex::Regex {
-    regex::Regex::new(pat).expect("static pattern")
+fn re_raw(pat: &str) -> StaticRegex {
+    StaticRegex::new(pat)
 }
 
 fn sanitize_field_lines(input: &str) -> String {
@@ -894,6 +942,16 @@ mod tests {
 
     fn s(input: &str) -> String {
         sanitize_with(input, &homes(), &users()).expect("sanitize")
+    }
+
+    #[test]
+    fn spec_f148_a_failed_pattern_has_a_typed_no_panic_fallback() {
+        // The production failure path is a value, not an `expect()`. A pass
+        // whose pattern did not compile leaves the text alone; `Policy::apply`
+        // then refuses the result instead of handing out unredacted text.
+        let failed = StaticRegex(None);
+        assert_eq!(failed.replace_all("unchanged", REDACTED_EMAIL), "unchanged");
+        assert!(failed.captures("unchanged").is_none());
     }
 
     #[test]

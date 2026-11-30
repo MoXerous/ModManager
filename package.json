@@ -9,6 +9,7 @@
         "parity": "node scripts/build-parity-matrix.mjs",
         "parity:check": "node scripts/build-parity-matrix.mjs --check",
         "i18n:check": "node scripts/check-i18n.mjs",
+        "i18n:format:check": "node scripts/check-i18n-format.mjs",
         "feature-parity": "node scripts/build-feature-parity.mjs",
         "feature-parity:check": "node scripts/build-feature-parity.mjs --check",
         "audit:report": "node scripts/build-audit-report.mjs",

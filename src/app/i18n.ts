@@ -1,22 +1,19 @@
 import i18n from 'i18next';
-import type { FormatFunction } from 'i18next';
 import { initReactI18next } from 'react-i18next';
-
-// v26 removes `format` from the InterpolationOptions *types* while the runtime
-// still reads it (Interpolator: `options?.interpolation?.format`), so the
-// option is re-declared here rather than worked around with a cast.
-declare module 'i18next' {
-  interface InterpolationOptions {
-    format?: FormatFunction;
-  }
-}
 
 import ar from '../i18n/ar.json';
 import en from '../i18n/en.json';
 import { formatNumber } from '../lib/format';
+import { numberFormatter } from '../lib/numberFormatter.mjs';
 import { getPreferences, subscribe } from './preferences';
 
-void i18n.use(initReactI18next).init({
+// i18next v26 removed `interpolation.format` entirely; v27's supported
+// replacement is a Formatter module via `.use()` with `alwaysFormat: true`
+// (context7: v26.0.0 CHANGELOG + translation-function/formatting, 2026-11-30).
+// Call sites still pass `count` as a raw number so Intl.PluralRules picks the
+// Arabic form: plural selection runs BEFORE interpolation. This plugin only
+// formats the interpolated values, including a numeric `count` in the text.
+void i18n.use(numberFormatter(formatNumber)).use(initReactI18next).init({
   resources: {
     en: { translation: en },
     ar: { translation: ar },
@@ -26,11 +23,6 @@ void i18n.use(initReactI18next).init({
   interpolation: {
     escapeValue: false,
     alwaysFormat: true,
-    // Call sites pass `count` as a raw number so Intl.PluralRules still picks
-    // the Arabic plural form; the digit preference is applied once here, so no
-    // page pre-formats with formatNumber before t() (a string count would
-    // collapse every Arabic plural into `_other`).
-    format: (value) => (typeof value === 'number' ? formatNumber(value) : value),
   },
 });
 

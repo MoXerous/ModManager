@@ -602,6 +602,63 @@ async fn spec_f020_a_failed_batch_still_emits_a_terminal_event() {
     );
 }
 
+/// AGENTS.md §5.5 / F-021: the batch cannot be a back door around the
+/// downloader's hash guard. An item with neither hash is refused before its
+/// request, and its file never appears.
+#[tokio::test]
+async fn spec_f021_batch_refuses_an_item_without_any_hash() {
+    let dir = crate::test_tempdir();
+    let (j, _holder) = jrnl(dir.path());
+    let mods = dir.path().join("mods");
+    std::fs::create_dir_all(&mods).expect("mkdir");
+    let d = Downloader::new(1).expect("downloader");
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::method("GET"))
+        .and(wiremock::matchers::path("/nohash.jar"))
+        .respond_with(wiremock::ResponseTemplate::new(200).set_body_bytes(b"unverified"))
+        .mount(&server)
+        .await;
+    let mut it = item(dir.path(), "nohash.jar", b"unverified");
+    it.url = format!("{}/nohash.jar", server.uri());
+    it.sha1_hex = None;
+    it.sha512_hex = None;
+
+    let mut seen = Vec::new();
+    let err = execute_batch(
+        &d,
+        &mut writer(&j),
+        &mods,
+        std::slice::from_ref(&it),
+        no_cancel(),
+        &mut |id, p| seen.push((id.to_string(), p)),
+        &mut |_| {},
+    )
+    .await
+    .expect_err("a hash-less item must be refused");
+    let BatchError::Download { item_id, message } = err else {
+        panic!("expected a download error, got {err:?}");
+    };
+    assert_eq!(item_id, "nohash.jar");
+    assert!(
+        message.contains("no SHA-1 or SHA-512 hash"),
+        "typed failure must explain the missing hash: {message}"
+    );
+    assert!(
+        seen.iter()
+            .any(|(_, p)| matches!(p, ItemProgress::Failed { .. })),
+        "the item must be reported as failed: {seen:?}"
+    );
+    assert!(
+        !mods.join("nohash.jar").exists(),
+        "no unverified file landed"
+    );
+    assert_eq!(
+        server.received_requests().await.expect("count").len(),
+        0,
+        "the guard runs before the request"
+    );
+}
+
 /// F-020: the terminal event fires on the CANCEL path too — the bar must not
 /// hang on a batch the user stopped.
 #[tokio::test]

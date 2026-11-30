@@ -91,7 +91,7 @@
 | المعرّف | البند | القرار | المرحلة | الأثر | الدليل |
 |---|---|---|---|---|---|
 | **F-020** | تنزيل جماعي بتقدّم مجمَّع | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/downloader/batch_tests.rs، src-tauri/src/progress.rs · كود: core/src/downloader/batch.rs، src-tauri/src/commands.rs (+5) · اختبار (ذكر): core/src/downloader/batch_tests.rs، src-tauri/src/commands/channel_tests.rs |
-| **F-021** | ملف `.part` ثم إعادة تسمية ذرّية | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/downloader/client.rs، core/src/safety/atomic.rs · كود: core/src/safety/atomic.rs |
+| **F-021** | ملف `.part` ثم إعادة تسمية ذرّية | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/downloader/batch.rs، core/src/downloader/batch_tests.rs (+2) · كود: core/src/downloader/client.rs، core/src/safety/atomic.rs · اختبار (ذكر): core/src/downloader/batch_tests.rs |
 | **F-022** | التحقق SHA-1 + SHA-512 | Keep | M1 | بلا أثر | — |
 | **F-023** | فحص المساحة قبل الطلب | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/downloader/client.rs |
 | **F-024** | **عتبة المساحة دقيقة بلا هامش** | Defer | M1 | مؤجَّل | — |
