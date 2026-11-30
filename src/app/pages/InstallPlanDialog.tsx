@@ -32,7 +32,9 @@ const SETTLED = new Set([
 
 interface Props {
   open: boolean;
-  project: ProjectDto | null;
+  /** Every project the plan covers: one from the Details tab, or the whole
+   *  ticked set from the bulk action. */
+  projects: ProjectDto[] | null;
   instance: InstanceSummaryDto | null;
   gameVersion: string;
   loader: string;
@@ -56,7 +58,7 @@ interface Props {
  */
 export function InstallPlanDialog({
   open,
-  project,
+  projects,
   instance,
   gameVersion,
   loader,
@@ -74,7 +76,7 @@ export function InstallPlanDialog({
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!open || !project || !instance) {
+    if (!open || !projects || projects.length === 0 || !instance) {
       setPlan(null);
       setError(null);
       setLoading(false);
@@ -82,7 +84,7 @@ export function InstallPlanDialog({
       setPhases({});
       return;
     }
-    // A slow answer for a previous project must not land in this one's dialog.
+    // A slow answer for a previous set must not land in this one's dialog.
     let live = true;
     setPlan(null);
     setError(null);
@@ -90,8 +92,10 @@ export function InstallPlanDialog({
     setInstalling(false);
     setLoading(true);
     buildInstallPlan(
-      [project.id],
-      project.providerId,
+      // The whole ticked set, in tick order. `build_install_plan` answers for
+      // one provider, and BrowsePage only ever passes that provider's rows.
+      projects.map((p) => p.id),
+      projects[0].providerId,
       gameVersion.trim(),
       loader.trim().toLowerCase(),
       instance.path,
@@ -114,7 +118,7 @@ export function InstallPlanDialog({
     return () => {
       live = false;
     };
-  }, [open, project, instance, gameVersion, loader, attempt]);
+  }, [open, projects, instance, gameVersion, loader, attempt]);
 
   const onEvent = (event: InstallEventDto) => {
     // F-020: the batch event is not about one file; this dialog's rows are
@@ -139,7 +143,7 @@ export function InstallPlanDialog({
   };
 
   const confirm = () => {
-    if (!project || !instance || !plan || installing) {
+    if (!projects || projects.length === 0 || !instance || !plan || installing) {
       return;
     }
     setInstalling(true);
@@ -148,8 +152,8 @@ export function InstallPlanDialog({
     void executeInstall(
       {
         instanceRoot: instance.path,
-        projects: [project.id],
-        provider: project.providerId,
+        projects: projects.map((p) => p.id),
+        provider: projects[0].providerId,
         gameVersion: gameVersion.trim(),
         loader: loader.trim().toLowerCase(),
       },
@@ -194,11 +198,11 @@ export function InstallPlanDialog({
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pe-1">
-          {project && instance && (
+          {projects && projects.length > 0 && instance && (
             <p className="text-small text-muted-foreground">
               {t('plan.target', {
                 instance: instance.name,
-                provider: t(`provider.${project.providerId}`),
+                provider: t(`provider.${projects[0].providerId}`),
                 version: gameVersion.trim(),
                 loader: loader.trim().toLowerCase(),
               })}
@@ -242,7 +246,7 @@ export function InstallPlanDialog({
                     key={`${entry.provider}:${entry.projectId}`}
                     entry={entry}
                     phase={entry.versionId ? phases[entry.versionId] : undefined}
-                    project={project}
+                    projects={projects ?? []}
                   />
                 ))}
               </ul>
@@ -331,15 +335,19 @@ function Chip({ children, tone }: { children: ReactNode; tone?: 'issue' }) {
 function EntryRow({
   entry,
   phase,
-  project,
+  projects,
 }: {
   entry: PlanEntryDto;
   phase?: InstallEventDto;
-  project: ProjectDto | null;
+  projects: ProjectDto[];
 }) {
   const { t, i18n } = useTranslation();
   const [pageError, setPageError] = useState<string | null>(null);
   const isBlocked = entry.status === 'blocked';
+  // The row's file page needs the slug of the project it belongs to. With a
+  // batch, that is whichever selected project this entry is — a dependency
+  // that was not selected has no slug here.
+  const project = projects.find((candidate) => candidate.id === entry.projectId) ?? null;
   const canOpenFilePage =
     isBlocked &&
     !phase &&

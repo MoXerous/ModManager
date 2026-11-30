@@ -15,6 +15,7 @@
         "audit:report": "node scripts/build-audit-report.mjs",
         "audit:check": "node scripts/build-audit-report.mjs --check",
         "audit:test": "node scripts/test-audit-report.mjs",
+        "bulk-install:test": "node scripts/test-bulk-install.mjs",
         "tauri": "tauri"
     },
     "dependencies": {
