@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from 'cn';
 import { ErrorState, LoadingState } from '../../components/state';
+import { planIds } from '../browse/installSelection';
 import { formatBytes } from '../../lib/format';
 import { buildInstallPlan, cancelActiveInstall, executeInstall, openFilePage, toIpcError } from '../../lib/ipc';
 
@@ -94,7 +95,7 @@ export function InstallPlanDialog({
     buildInstallPlan(
       // The whole ticked set, in tick order. `build_install_plan` answers for
       // one provider, and BrowsePage only ever passes that provider's rows.
-      projects.map((p) => p.id),
+      planIds(projects),
       projects[0].providerId,
       gameVersion.trim(),
       loader.trim().toLowerCase(),
@@ -152,7 +153,7 @@ export function InstallPlanDialog({
     void executeInstall(
       {
         instanceRoot: instance.path,
-        projects: projects.map((p) => p.id),
+        projects: planIds(projects),
         provider: projects[0].providerId,
         gameVersion: gameVersion.trim(),
         loader: loader.trim().toLowerCase(),

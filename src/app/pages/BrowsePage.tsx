@@ -20,7 +20,7 @@ import {
 import { ResultsTable } from '../browse/ResultsTable';
 import { ResultsCards } from '../browse/ResultsCards';
 import { ResultsList } from '../browse/ResultsList';
-import { planProjectsFor } from '../browse/installSelection';
+import { planIds, planProjectsFor } from '../browse/installSelection';
 import { useBrowseSelection } from '../browse/selectionStore';
 import { VIEW_MODES, type ViewMode } from '../browse/viewMode';
 import { InstallPlanDialog } from './InstallPlanDialog';
@@ -229,24 +229,27 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
     () => planProjectsFor(selection.selected, provider),
     [selection, provider],
   );
+  // The ids the dialog will send. The button's count and its gate both read
+  // this one mapping, so the label can never promise more than the request.
+  const selectedIds = useMemo(() => planIds(selectedForProvider), [selectedForProvider]);
   // "No target" covers both halves of the target: the instance (an empty root
-  // is refused by core) and the two facets the plan reads. The visible hint
-  // only repeats the reason when the button is dead for a local reason: a
-  // missing CurseForge key already has its own hint above.
+  // is refused by core) and the two facets the plan reads. A missing
+  // CurseForge key already has its own hint above, so it stays out of the
+  // visible line. An empty selection is a local reason a sighted user can fix.
   const setupIncomplete =
     instances.length === 0 ||
     targetPath.length === 0 ||
     (keyReady && !canInstall);
   const installReason = setupIncomplete
     ? t('browse.installNoTarget')
-    : !keyReady
-      ? t('browse.curseforgeKeyMissing')
-      : selectedForProvider.length === 0
-        ? t('browse.inspector.selectedEmpty')
+    : selectedIds.length === 0
+      ? t('browse.inspector.selectedEmpty')
+      : !keyReady
+        ? t('browse.curseforgeKeyMissing')
         : undefined;
   // One rule for both doors: the bulk action is the same gate as a Details
   // install, plus "there is something ticked".
-  const installBlocked = selectedForProvider.length === 0 || !canInstall;
+  const installBlocked = selectedIds.length === 0 || !canInstall;
 
   /**
    * One page of results, at `offset`.
@@ -571,16 +574,24 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 pt-2">
         <Button
           type="button"
-          onClick={() => setPlanTargets(selectedForProvider)}
+          onClick={() => {
+            if (selectedIds.length > 0) {
+              setPlanTargets(selectedForProvider);
+            }
+          }}
           disabled={installBlocked}
           aria-describedby={installReason ? 'browse-install-reason' : undefined}
         >
-          {t('browse.installSelected', { count: selectedForProvider.length })}
+          {t('browse.installSelected', { count: selectedIds.length })}
         </Button>
         {installReason && (
           <p
             id="browse-install-reason"
-            className={setupIncomplete ? 'text-caption text-muted-foreground' : 'sr-only'}
+            className={
+              setupIncomplete || selectedIds.length === 0
+                ? 'text-caption text-muted-foreground'
+                : 'sr-only'
+            }
           >
             {installReason}
           </p>

@@ -23,3 +23,15 @@ export function planProjectsFor(
   }
   return projects;
 }
+
+/**
+ * The ids the plan and the install request carry, in the displayed order.
+ *
+ * One mapping for every door: BrowsePage counts the bulk action through it,
+ * and InstallPlanDialog builds both `build_install_plan` and `execute_install`
+ * with it. A batch narrowed to `projects[0].id` is the bug this function
+ * exists to make impossible to reintroduce quietly.
+ */
+export function planIds(projects: ProjectDto[]): string[] {
+  return projects.map((project) => project.id);
+}
