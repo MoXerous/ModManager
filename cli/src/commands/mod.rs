@@ -318,13 +318,16 @@ mod tests {
         let still = || false;
 
         // The api-base points at the same loopback server: still refused.
+        // Every request carries a hash: §5.5 refuses hash-less downloads before
+        // the transport check would otherwise be reached.
+        let hash = Some("f07e5a815613c5abeddc4b682247a4c42d8a95df".to_string());
         let strict = ctx(Some(&url), false);
         let req = build_download_request(
             &strict,
             url.clone(),
             dir.path().join("refused.bin"),
             None,
-            None,
+            hash.clone(),
             None,
         );
         assert!(matches!(
@@ -343,7 +346,7 @@ mod tests {
             url,
             dir.path().join("allowed.bin"),
             None,
-            None,
+            hash,
             None,
         );
         let out = dl

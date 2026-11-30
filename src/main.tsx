@@ -20,11 +20,16 @@ import "./styles/theme.css";
 import "./app/i18n";
 
 import App from "./App";
+import { metadataStore } from "./app/metadata";
 import { applyToDocument, getPreferences } from "./app/preferences";
 
 // A module script runs before the first paint, so this settles theme, lang and
 // direction without a flash.
 applyToDocument(getPreferences());
+
+// The one Modrinth fetch of this app open. The UI starts with the offline
+// fallback and re-renders through the store when the snapshot lands.
+void metadataStore.bootstrap();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

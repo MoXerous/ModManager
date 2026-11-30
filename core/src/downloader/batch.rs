@@ -185,6 +185,10 @@ pub async fn execute_batch(
         }
 
         let dest = target.join(&item.filename);
+        // Every item goes through `Downloader::download`, which refuses a
+        // request with neither SHA-1 nor SHA-512 before any request is sent
+        // (AGENTS.md §5.5). There is no batch-side bypass to re-check here;
+        // `spec_f021_batch_refuses_an_item_without_any_hash` pins it.
         let req = DownloadRequest {
             url: item.url.clone(),
             dest: dest.clone(),

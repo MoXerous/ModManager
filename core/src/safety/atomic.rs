@@ -111,9 +111,11 @@ pub fn commit_part(part: &Path, dest: &Path) -> Result<(), AtomicError> {
 /// cannot be told apart — so this refuses instead of destroying it
 /// ([`AtomicError::StalePart`]). The check goes through `symlink_metadata`
 /// so a planted symlink named `dest.part` is refused rather than followed or
-/// deleted. On a failure of our own fresh write the `.part` is removed
-/// again, so only success leaves one behind. Hash verification stays with
-/// the caller: this module only makes the commit atomic.
+/// deleted; the fresh open then uses `create_new(true)`, which closes the
+/// check-to-open window even if a link is planted in between. On a failure of
+/// our own fresh write the `.part` is removed again, so only success leaves
+/// one behind. Hash verification stays with the caller: this module only
+/// makes the commit atomic.
 ///
 /// Returns the bytes written.
 pub fn write_part(dest: &Path, src: &mut impl Read) -> Result<u64, AtomicError> {
@@ -121,11 +123,24 @@ pub fn write_part(dest: &Path, src: &mut impl Read) -> Result<u64, AtomicError> 
     if part.symlink_metadata().is_ok() {
         return Err(AtomicError::StalePart(part));
     }
-    let result = write_inner(&part, src);
-    if result.is_err() {
-        let _ = std::fs::remove_file(&part);
+    // The metadata check above is only a courtesy: a link or file planted
+    // between that check and the open must not be followed or truncated.
+    // `create_new` closes that window — it refuses ANY pre-existing name,
+    // including a symlink, and never writes through it.
+    match write_new(&part, src) {
+        Ok(bytes) => Ok(bytes),
+        Err(e) => {
+            // A name that appeared in the window is somebody else's: keep the
+            // `StalePart` contract and, crucially, do NOT delete it here.
+            if let AtomicError::Io { source, .. } = &e {
+                if source.kind() == std::io::ErrorKind::AlreadyExists {
+                    return Err(AtomicError::StalePart(part));
+                }
+            }
+            let _ = std::fs::remove_file(&part);
+            Err(e)
+        }
     }
-    result
 }
 
 /// Write `src` to `dest` atomically via a sibling `.part` file.
@@ -136,8 +151,10 @@ pub fn write_part(dest: &Path, src: &mut impl Read) -> Result<u64, AtomicError> 
 /// foreign file the caller knows nothing about — and they are
 /// indistinguishable from here ([`AtomicError::StalePart`]). The check goes
 /// through `symlink_metadata` so a planted symlink named `dest.part` is
-/// refused rather than followed or deleted. On a failure of our own fresh
-/// write the `.part` is removed again, so only success leaves `dest`.
+/// refused rather than followed or deleted, and the fresh open uses
+/// `create_new(true)` so a link planted between the check and the open is
+/// refused too. On a failure of our own fresh write the `.part` is removed
+/// again, so only success leaves `dest`.
 /// Returns the bytes written.
 pub fn write_atomic(dest: &Path, src: &mut impl Read) -> Result<u64, AtomicError> {
     let part = part_path(dest);
@@ -181,11 +198,6 @@ fn io_err(op: &'static str, path: &Path, source: std::io::Error) -> AtomicError 
         path: path.to_path_buf(),
         source,
     }
-}
-
-fn write_inner(part: &Path, src: &mut impl Read) -> Result<u64, AtomicError> {
-    let f = std::fs::File::create(part).map_err(|e| io_err("create", part, e))?;
-    write_stream(f, part, src)
 }
 
 /// Create a brand-new temp: `create_new` refuses a pre-existing file (or a
@@ -322,6 +334,43 @@ mod tests {
             "the foreign part survives untouched"
         );
         assert!(!dest.exists());
+    }
+
+    #[test]
+    fn spec_f021_write_part_refuses_a_planted_link_without_writing_through_it() {
+        // The `symlink_metadata` check alone has a check-to-open window: a
+        // link planted just after it used to be followed/truncated by
+        // `File::create`. Both halves must refuse it and leave the target
+        // untouched.
+        let dir = crate::test_tempdir();
+        let dest = dir.path().join("a.jar");
+        let part = part_path(&dest);
+        let outside = dir.path().join("outside.bin");
+        std::fs::write(&outside, b"victim").expect("fixture");
+        #[cfg(unix)]
+        if std::os::unix::fs::symlink(&outside, &part).is_err() {
+            return; // no symlink privilege on this host
+        }
+        #[cfg(windows)]
+        if std::os::windows::fs::symlink_file(&outside, &part).is_err() {
+            return; // no symlink privilege on this host
+        }
+        let err = write_part(&dest, &mut Cursor::new(b"fresh")).expect_err("refused");
+        assert!(matches!(err, AtomicError::StalePart(_)), "got {err:?}");
+        assert_eq!(
+            std::fs::read(&outside).expect("read"),
+            b"victim",
+            "nothing may be written through the planted link"
+        );
+        assert!(!dest.exists(), "no destination was committed");
+        // The check-to-open race itself: `write_new` is what closes it.
+        let raced = write_new(&part, &mut Cursor::new(b"raced")).expect_err("create_new refuses");
+        assert!(matches!(raced, AtomicError::Io { .. }), "got {raced:?}");
+        assert_eq!(
+            std::fs::read(&outside).expect("read"),
+            b"victim",
+            "the race path must not write through the link either"
+        );
     }
 
     #[test]

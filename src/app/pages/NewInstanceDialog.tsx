@@ -23,8 +23,14 @@ import {
   planCreateInstance,
   toIpcError,
 } from '../../lib/ipc';
+import { useMetadata } from '../metadata';
 
 type Mode = 'create' | 'link';
+
+/** The disabled first option is a placeholder, not an empty value: re-picking
+ *  "Custom value…" must be a real change event even when the row starts empty. */
+const PLACEHOLDER = '__placeholder__';
+const CUSTOM = '__custom__';
 
 interface Props {
   open: boolean;
@@ -42,11 +48,20 @@ interface Props {
  */
 export function NewInstanceDialog({ open, onOpenChange, onDone }: Props) {
   const { t } = useTranslation();
+  const { gameVersions, loaders } = useMetadata();
   const [mode, setMode] = useState<Mode>('create');
   const [name, setName] = useState('');
   const [root, setRoot] = useState('');
   const [minecraftVersion, setMinecraftVersion] = useState('');
   const [loader, setLoader] = useState('');
+  // The rows open on a disabled placeholder, so the metadata-backed lists are
+  // what the user sees. "Custom value…" is a separate real option that reveals
+  // the free-text field. Typed text lives apart from the selected list token so
+  // picking another token can never overwrite it.
+  const [versionCustom, setVersionCustom] = useState(false);
+  const [loaderCustom, setLoaderCustom] = useState(false);
+  const [versionCustomText, setVersionCustomText] = useState('');
+  const [loaderCustomText, setLoaderCustomText] = useState('');
   const [plan, setPlan] = useState<CreateInstancePlanDto | null>(null);
   const [error, setError] = useState<ReturnType<typeof toIpcError> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,8 +75,8 @@ export function NewInstanceDialog({ open, onOpenChange, onDone }: Props) {
   const createRequest = (): CreateInstanceRequest => ({
     name: name.trim(),
     root: root.trim(),
-    minecraftVersion: minecraftVersion.trim() || null,
-    loader: loader.trim() || null,
+    minecraftVersion: (versionCustom ? versionCustomText : minecraftVersion).trim() || null,
+    loader: (loaderCustom ? loaderCustomText : loader).trim() || null,
   });
 
   const preview = () => {
@@ -111,6 +126,25 @@ export function NewInstanceDialog({ open, onOpenChange, onDone }: Props) {
       setter(value);
       setPlan(null);
       setError(null);
+    };
+
+  /** A closed pick writes a list token, the placeholder clears the row, and
+   *  "Custom value…" reveals the free-text field. The custom text has its own
+   *  state, so no list pick can overwrite what the user typed. */
+  const chooseFromList =
+    (setter: (value: string) => void, setCustom: (custom: boolean) => void) =>
+    (value: string): void => {
+      setPlan(null);
+      setError(null);
+      if (value === CUSTOM) {
+        setCustom(true);
+      } else if (value === PLACEHOLDER) {
+        setCustom(false);
+        setter('');
+      } else {
+        setCustom(false);
+        setter(value);
+      }
     };
 
   /**
@@ -198,23 +232,75 @@ export function NewInstanceDialog({ open, onOpenChange, onDone }: Props) {
 
         {mode === 'create' && (
           <div className="flex gap-3.5">
-            <Field label={t('instance.dialog.fieldVersion')} className="flex-1">
-              <input
-                value={minecraftVersion}
-                onChange={(e) => change(setMinecraftVersion)(e.target.value)}
+            <Field
+              label={t('instance.dialog.fieldVersion')}
+              htmlFor="instance-version"
+              className="flex-1"
+            >
+              <select
+                id="instance-version"
                 dir="ltr"
-                aria-label={t('instance.dialog.fieldVersion')}
-                className="h-8 w-full rounded-control border border-input bg-transparent px-3 font-mono text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              />
+                value={versionCustom ? CUSTOM : minecraftVersion || PLACEHOLDER}
+                onChange={(e) =>
+                  chooseFromList(setMinecraftVersion, setVersionCustom)(e.target.value)
+                }
+                className="h-8 w-full rounded-control border border-input bg-surface-sunken px-2 text-body text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                <option value={PLACEHOLDER} disabled>
+                  {t('instance.dialog.selectPlaceholder')}
+                </option>
+                {gameVersions.map((version) => (
+                  <option key={version} value={version}>
+                    {version}
+                  </option>
+                ))}
+                <option value={CUSTOM}>{t('instance.dialog.customValue')}</option>
+              </select>
+              {versionCustom && (
+                <input
+                  value={versionCustomText}
+                  onChange={(e) => change(setVersionCustomText)(e.target.value)}
+                  dir="ltr"
+                  aria-label={t('instance.dialog.fieldVersion')}
+                  aria-description={t('instance.dialog.customHint')}
+                  title={t('instance.dialog.customHint')}
+                  className="h-8 w-full rounded-control border border-input bg-transparent px-3 font-mono text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                />
+              )}
             </Field>
-            <Field label={t('instance.dialog.fieldLoader')} className="flex-1">
-              <input
-                value={loader}
-                onChange={(e) => change(setLoader)(e.target.value)}
+            <Field
+              label={t('instance.dialog.fieldLoader')}
+              htmlFor="instance-loader"
+              className="flex-1"
+            >
+              <select
+                id="instance-loader"
                 dir="ltr"
-                aria-label={t('instance.dialog.fieldLoader')}
-                className="h-8 w-full rounded-control border border-input bg-transparent px-3 font-mono text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              />
+                value={loaderCustom ? CUSTOM : loader || PLACEHOLDER}
+                onChange={(e) => chooseFromList(setLoader, setLoaderCustom)(e.target.value)}
+                className="h-8 w-full rounded-control border border-input bg-surface-sunken px-2 text-body text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                <option value={PLACEHOLDER} disabled>
+                  {t('instance.dialog.selectPlaceholder')}
+                </option>
+                {loaders.map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+                <option value={CUSTOM}>{t('instance.dialog.customValue')}</option>
+              </select>
+              {loaderCustom && (
+                <input
+                  value={loaderCustomText}
+                  onChange={(e) => change(setLoaderCustomText)(e.target.value)}
+                  dir="ltr"
+                  aria-label={t('instance.dialog.fieldLoader')}
+                  aria-description={t('instance.dialog.customHint')}
+                  title={t('instance.dialog.customHint')}
+                  className="h-8 w-full rounded-control border border-input bg-transparent px-3 font-mono text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                />
+              )}
             </Field>
           </div>
         )}

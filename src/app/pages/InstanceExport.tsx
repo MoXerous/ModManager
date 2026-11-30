@@ -15,9 +15,7 @@ import {
   writeModpackExport,
 } from '../../lib/ipc';
 import { formatBytes } from '../../lib/format';
-
-/** Loaders the `.mrpack` format can name; core maps each to its dependency key. */
-const LOADERS = ['fabric', 'quilt', 'forge', 'neoforge'] as const;
+import { metadataStore, useMetadata } from '../metadata';
 
 type Busy = 'folders' | 'plan' | 'write' | null;
 
@@ -39,6 +37,7 @@ interface Props {
  */
 export function InstanceExport({ root, instanceName, gameVersion, loader }: Props) {
   const { t } = useTranslation();
+  const { loaders } = useMetadata();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(instanceName);
   const [versionId, setVersionId] = useState(defaultVersionId);
@@ -213,7 +212,7 @@ export function InstanceExport({ root, instanceName, gameVersion, loader }: Prop
                 disabled={pending}
                 className="h-8 w-full rounded-control border border-input bg-surface-sunken px-2 text-body text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60"
               >
-                {LOADERS.map((id) => (
+                {loaders.map((id) => (
                   <option key={id} value={id}>
                     {id}
                   </option>
@@ -504,5 +503,5 @@ function defaultVersionId(): string {
 
 function normalizeLoader(loader: string | null): string {
   const value = (loader ?? '').trim().toLowerCase();
-  return (LOADERS as readonly string[]).includes(value) ? value : 'fabric';
+  return metadataStore.get().loaders.includes(value) ? value : 'fabric';
 }

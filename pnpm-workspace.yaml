@@ -1,0 +1,7 @@
+# lucide-react 1.84.0 is the registry `latest` requested by the dependency
+# upgrade, but it falls inside pnpm's default 24h minimumReleaseAge window.
+# Allow only this exact version until it matures; no other version is exempted.
+# Registry publish 2026-11-29T06:07Z; the exclusion may be removed after
+# 2026-11-30T06:07Z, then re-run `pnpm install --frozen-lockfile`.
+minimumReleaseAgeExclude:
+  - lucide-react@1.84.0

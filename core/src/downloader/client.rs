@@ -87,6 +87,10 @@ pub enum DownloadError {
     SizeMismatch,
     #[error("hash mismatch")]
     HashMismatch,
+    /// `AGENTS.md` §5.5: a provider that supplies no SHA-1/SHA-512 gives us
+    /// nothing to verify, so the bytes may never be committed (`F-021`).
+    #[error("no SHA-1 or SHA-512 hash was provided; refusing to commit unverified bytes")]
+    MissingHash,
     #[error("html rejected")]
     HtmlRejected,
     #[error("not a valid archive")]
@@ -178,6 +182,12 @@ impl Downloader {
         is_paused: &(dyn Fn() -> bool + Sync),
     ) -> Result<DownloadOutcome, DownloadError> {
         validate_url(&req.url, req.allow_insecure_loopback)?;
+        // AGENTS.md §5.5 / F-021: no hash means no proof. Refuse before the
+        // request, so an unverified byte never reaches a `.part` or `dest`.
+        // This also covers the batch path: it calls `download()` per item.
+        if req.sha1_hex.is_none() && req.sha512_hex.is_none() {
+            return Err(DownloadError::MissingHash);
+        }
         // F-032/F-033: an existing dest is never silently overwritten.
         let mut req = req.clone();
         if req.dest.exists() {
@@ -925,7 +935,10 @@ mod tests {
             url: format!("{}/{}", server.uri(), file),
             dest: dir.path().join(file),
             expected_size: None,
-            sha1_hex: None,
+            // A placeholder hash: every request must carry one after the
+            // §5.5 guard. Tests that reach verification override it with the
+            // real digest of their body; error-path tests never compare it.
+            sha1_hex: Some(sha1hex(b"placeholder")),
             sha512_hex: None,
             allow_insecure_loopback: true,
         };
@@ -945,6 +958,43 @@ mod tests {
         let mut h = sha1::Sha1::new();
         h.update(data);
         hex_of(h.finalize())
+    }
+
+    #[tokio::test]
+    async fn spec_f021_download_without_any_hash_is_refused() {
+        // AGENTS.md §5.5: a download with no provider hash has no way to prove
+        // the bytes, so nothing may be committed — not even to a `.part`.
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/nohash.jar"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"unverified"))
+            .mount(&server)
+            .await;
+        let dl = Downloader::new(2).expect("client");
+        let dir = crate::test_tempdir();
+        let req = DownloadRequest {
+            url: format!("{}/nohash.jar", server.uri()),
+            dest: dir.path().join("nohash.jar"),
+            expected_size: Some(10),
+            sha1_hex: None,
+            sha512_hex: None,
+            allow_insecure_loopback: true,
+        };
+        let dest = req.dest.clone();
+        assert!(matches!(
+            dl.download(&req, &mut go, &still).await,
+            Err(DownloadError::MissingHash)
+        ));
+        assert!(!dest.exists(), "unverified bytes must never be committed");
+        assert!(
+            !atomic::part_path(&dest).exists(),
+            "not even a resumable part may be created"
+        );
+        assert_eq!(
+            server.received_requests().await.expect("count").len(),
+            0,
+            "the download must be refused before any request"
+        );
     }
 
     #[tokio::test]
@@ -1049,7 +1099,8 @@ mod tests {
             .mount(&server)
             .await;
         let dl = Downloader::new(2).expect("client");
-        let (_dir, r) = setup(&server, "d.bin");
+        let (_dir, mut r) = setup(&server, "d.bin");
+        r.sha1_hex = Some(sha1hex(full));
         std::fs::write(crate::safety::atomic::part_path(&r.dest), &full[..5])
             .expect("pre-seed part");
         let out = dl.download(&r, &mut go, &still).await.expect("resumes");
@@ -1067,7 +1118,8 @@ mod tests {
             .mount(&server)
             .await;
         let dl = Downloader::new(2).expect("client");
-        let (_dir, r) = setup(&server, "e.bin");
+        let (_dir, mut r) = setup(&server, "e.bin");
+        r.sha1_hex = Some(sha1hex(full));
         std::fs::write(crate::safety::atomic::part_path(&r.dest), b"STALE").expect("pre-seed part");
         let out = dl.download(&r, &mut go, &still).await.expect("restarts");
         assert_eq!(out.status, DownloadStatus::Success);
@@ -1093,7 +1145,8 @@ mod tests {
             ..Default::default()
         };
         let dl = Downloader::with_policy(2, policy).expect("client");
-        let (_dir, r) = setup(&server, "f.bin");
+        let (_dir, mut r) = setup(&server, "f.bin");
+        r.sha1_hex = Some(sha1hex(b"ok"));
         let t0 = std::time::Instant::now();
         let out = dl.download(&r, &mut go, &still).await.expect("retries");
         assert_eq!(out.status, DownloadStatus::Success);
@@ -1256,11 +1309,12 @@ mod tests {
         };
         Mock::given(method("GET"))
             .and(path("/empty.jar"))
-            .respond_with(ResponseTemplate::new(200).set_body_bytes(empty))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(empty.clone()))
             .mount(&server)
             .await;
         let dl = Downloader::new(2).expect("client");
-        let (_dir, r) = setup(&server, "empty.jar");
+        let (_dir, mut r) = setup(&server, "empty.jar");
+        r.sha1_hex = Some(sha1hex(&empty));
         let dest = r.dest.clone();
         assert!(matches!(
             dl.download(&r, &mut go, &still).await,
@@ -1425,7 +1479,8 @@ mod tests {
             .mount(&server)
             .await;
         let dl = Downloader::new(2).expect("client");
-        let (_dir, r) = setup(&server, "p.bin");
+        let (_dir, mut r) = setup(&server, "p.bin");
+        r.sha1_hex = Some(sha1hex(b"paused-ok"));
         static POLLS: AtomicUsize = AtomicUsize::new(0);
         let paused = || POLLS.fetch_add(1, Ordering::SeqCst) < 2;
         let out = dl
@@ -1455,7 +1510,8 @@ mod tests {
             .mount(&server)
             .await;
         let dl = Downloader::new(2).expect("client");
-        let (_dir, r) = setup(&server, "v.jar");
+        let (_dir, mut r) = setup(&server, "v.jar");
+        r.sha1_hex = Some(sha1hex(&body));
         let out = dl.download(&r, &mut go, &still).await.expect("valid zip");
         assert_eq!(out.status, DownloadStatus::Success);
         assert_eq!(std::fs::read(&out.path).expect("read"), body);
@@ -1575,7 +1631,9 @@ mod tests {
             url: format!("{}/k.bin", server.uri()),
             dest: instance.join("k.bin"),
             expected_size: None,
-            sha1_hex: None,
+            // The §5.5 guard runs first; the link refusal is still the
+            // expected error because the hash is present.
+            sha1_hex: Some(sha1hex(b"payload")),
             sha512_hex: None,
             allow_insecure_loopback: true,
         };
@@ -1625,7 +1683,7 @@ mod tests {
             url: format!("{}/m.bin", server.uri()),
             dest: mods.join("m.bin"),
             expected_size: None,
-            sha1_hex: None,
+            sha1_hex: Some(sha1hex(b"payload")),
             sha512_hex: None,
             allow_insecure_loopback: true,
         };
@@ -1733,13 +1791,15 @@ mod tests {
         let server = MockServer::start().await;
         let mut body = zip_bytes("mod.jar", b"real-zip-content");
         body.truncate(body.len() / 2);
+        let digest = sha1hex(&body);
         Mock::given(method("GET"))
             .and(path("/z.jar"))
             .respond_with(ResponseTemplate::new(200).set_body_bytes(body))
             .mount(&server)
             .await;
         let dl = Downloader::new(2).expect("client");
-        let (_dir, r) = setup(&server, "z.jar");
+        let (_dir, mut r) = setup(&server, "z.jar");
+        r.sha1_hex = Some(digest);
         let dest = r.dest.clone();
         assert!(matches!(
             dl.download(&r, &mut go, &still).await,

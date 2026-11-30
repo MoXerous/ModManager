@@ -127,11 +127,7 @@ fn table_columns(connection: &Connection) -> Result<Vec<String>, rusqlite::Error
 
 fn read_profiles(connection: &Connection) -> Result<Vec<LegacyProfileRow>, rusqlite::Error> {
     let mut stmt = connection.prepare("SELECT * FROM profiles")?;
-    let names: Vec<String> = stmt
-        .column_names()
-        .iter()
-        .map(|s| (*s).to_string())
-        .collect();
+    let names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
     let index = |name: &str| names.iter().position(|n| n.eq_ignore_ascii_case(name));
     let mut rows = stmt.query([])?;
     let mut out = Vec::new();

@@ -5,8 +5,8 @@
 //! retryable = transport ∪ {429, 500, 502, 503, 504}, never sleep > 10 s.
 
 use super::{
-    HashAlgo, LatestFilter, Project, ProjectFile, Provider, ProviderError, SearchPage, SearchQuery,
-    Version, VersionDependency,
+    HashAlgo, LatestFilter, LoaderTag, Project, ProjectFile, Provider, ProviderError, SearchPage,
+    SearchQuery, Version, VersionDependency,
 };
 use std::collections::HashMap;
 
@@ -634,6 +634,28 @@ impl Provider for ModrinthClient {
             .into_iter()
             .map(|(k, v)| (k.to_lowercase(), map_version(v)))
             .collect())
+    }
+
+    async fn list_game_versions(&self) -> Result<Vec<String>, ProviderError> {
+        let r = self
+            .request(reqwest::Method::GET, "/tag/game_version", Vec::new(), None)
+            .await?;
+        if r.status != 200 {
+            return Err(ProviderError::Api { status: r.status });
+        }
+        let text = String::from_utf8(r.body).map_err(|_| ProviderError::InvalidJson)?;
+        crate::metadata::parse_game_versions(&text).map_err(|_| ProviderError::InvalidJson)
+    }
+
+    async fn list_loaders(&self) -> Result<Vec<LoaderTag>, ProviderError> {
+        let r = self
+            .request(reqwest::Method::GET, "/tag/loader", Vec::new(), None)
+            .await?;
+        if r.status != 200 {
+            return Err(ProviderError::Api { status: r.status });
+        }
+        let text = String::from_utf8(r.body).map_err(|_| ProviderError::InvalidJson)?;
+        crate::metadata::parse_loaders(&text).map_err(|_| ProviderError::InvalidJson)
     }
 }
 

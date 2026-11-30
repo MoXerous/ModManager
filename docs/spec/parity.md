@@ -91,7 +91,7 @@
 | المعرّف | البند | القرار | المرحلة | الأثر | الدليل |
 |---|---|---|---|---|---|
 | **F-020** | تنزيل جماعي بتقدّم مجمَّع | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/downloader/batch_tests.rs، src-tauri/src/progress.rs · كود: core/src/downloader/batch.rs، src-tauri/src/commands.rs (+5) · اختبار (ذكر): core/src/downloader/batch_tests.rs، src-tauri/src/commands/channel_tests.rs |
-| **F-021** | ملف `.part` ثم إعادة تسمية ذرّية | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/downloader/client.rs، core/src/safety/atomic.rs · كود: core/src/safety/atomic.rs |
+| **F-021** | ملف `.part` ثم إعادة تسمية ذرّية | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/downloader/batch.rs، core/src/downloader/batch_tests.rs (+2) · كود: core/src/downloader/client.rs، core/src/safety/atomic.rs · اختبار (ذكر): core/src/downloader/batch_tests.rs |
 | **F-022** | التحقق SHA-1 + SHA-512 | Keep | M1 | بلا أثر | — |
 | **F-023** | فحص المساحة قبل الطلب | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/downloader/client.rs |
 | **F-024** | **عتبة المساحة دقيقة بلا هامش** | Defer | M1 | مؤجَّل | — |
@@ -259,7 +259,7 @@
 
 | المعرّف | البند | القرار | المرحلة | الأثر | الدليل |
 |---|---|---|---|---|---|
-| **F-148** | تنقية الأسرار من السجلات | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/logging/sanitize.rs · كود: core/src/logging/sanitize.rs |
+| **F-148** | تنقية الأسرار من السجلات | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/logging/sanitize.rs · كود: core/src/logging/sanitize.rs، src/lib/numberFormatter.mjs |
 | **F-149** | **السجل المحلي كامل وغير منقّى** | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/logging/mod.rs · كود: core/src/logging/mod.rs، core/src/logging/report.rs (+2) |
 | **F-150** | **فشل مغلق بلا مخرج خام** | Keep | M1 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/logging/report.rs، core/src/logging/sanitize.rs (+2) · كود: core/src/logging/mod.rs، core/src/logging/report.rs (+3) |
 ### settings
@@ -288,7 +288,7 @@
 | **F-162** | شريط تنقّل + صفحات مكدّسة | Keep | M2 | بلا أثر | — |
 | **F-163** | لوحة **Home** | Drop | — | متروك | — |
 | **F-164** | صفحة Discover | Keep | M2 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/providers/modrinth.rs، src-tauri/src/commands/tests/browse_tests.rs (+1) · كود: core/src/providers/modrinth.rs، src-tauri/src/commands.rs (+5) · اختبار (ذكر): src-tauri/src/commands/tests/browse_tests.rs، src/app/browse/selectionStore.test.ts |
-| **F-165** | جدول نتائج (13 عموداً) | Keep | M2 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/providers/curseforge/mod.rs، core/src/providers/modrinth.rs (+4) · كود: core/src/providers/curseforge/mod.rs، core/src/providers/modrinth.rs (+8) · اختبار (ذكر): src-tauri/src/commands/tests/browse_tests.rs، src/app/browse/columns.test.ts (+2) |
+| **F-165** | جدول نتائج (13 عموداً) | Keep | M2 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/providers/curseforge/mod.rs، core/src/providers/modrinth.rs (+4) · كود: core/src/providers/curseforge/mod.rs، core/src/providers/modrinth.rs (+11) · اختبار (ذكر): src-tauri/src/commands/tests/browse_tests.rs، src/app/browse/columns.test.ts (+2) |
 | **F-166** | ترقيم «Load more» | Keep | M2 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: src/app/browse/paging.test.ts · كود: src/app/browse/ResultsTable.tsx، src/app/browse/paging.ts (+1) · اختبار (ذكر): src/app/browse/paging.test.ts |
 | **F-167** | **سجلّ تنقّل 32 مدخلاً** | Drop | — | متروك | — |
 | **F-168** | **مراقب نظام الملفات (تلميح)** | Keep | M2 | مُختبَر بمعرّف المواصفة | اختبار بمعرّف: core/src/watcher.rs، src-tauri/src/commands/watch/tests.rs (+1) · كود: core/src/watcher.rs، src-tauri/src/commands.rs (+12) · اختبار (ذكر): src/app/instances/staleness.test.ts |

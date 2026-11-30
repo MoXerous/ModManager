@@ -18,6 +18,9 @@ import {
   queryKeyOf,
 } from '../browse/paging';
 import { ResultsTable } from '../browse/ResultsTable';
+import { ResultsCards } from '../browse/ResultsCards';
+import { ResultsList } from '../browse/ResultsList';
+import { VIEW_MODES, type ViewMode } from '../browse/viewMode';
 import { InstallPlanDialog } from './InstallPlanDialog';
 import {
   curseforgeKeyStatus,
@@ -29,14 +32,13 @@ import {
 import { requestDownloadsTab } from '../downloadsTarget';
 import {
   type ProviderId,
-  GAME_VERSIONS,
-  LOADERS,
   PROVIDERS,
   getGameTarget,
   setGameTarget,
   setTargetInstance,
   useGameTarget,
 } from '../gameTarget';
+import { useMetadata } from '../metadata';
 
 interface Props {
   /** Where to send the user once a download starts: the queue is the only
@@ -82,7 +84,12 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
   // The version, the loader and the provider are shared with the queue: what
   // is filtered here is what gets installed there.
   const { gameVersion, loader, provider } = useGameTarget();
+  // The lists come from the one startup refresh, not from frozen constants.
+  const { gameVersions, loaders, source } = useMetadata();
   const [hits, setHits] = useState<ProjectDto[]>([]);
+  // How the same hits are laid out. Local UI state only: it changes no query,
+  // no selection and nothing on the wire, so it is never persisted.
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
   // `total` is what the catalogue says exists; `loaded` is how many rows this
   // screen has asked for, which is not `hits.length` when a page repeated a
   // project. Pagination follows `loaded`, so a duplicate can never skip a row.
@@ -415,6 +422,12 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
           options={PROVIDERS.map((id) => ({ value: id, label: t(`provider.${id}`) }))}
           onChange={selectProvider}
         />
+        <Segmented<ViewMode>
+          label={t('browse.view.label')}
+          value={viewMode}
+          options={VIEW_MODES.map((mode) => ({ value: mode, label: t(`browse.view.${mode}`) }))}
+          onChange={setViewMode}
+        />
         <div className="flex items-center gap-2">
           <label htmlFor="browse-version">{t('browse.fieldVersion')}</label>
           <Combobox
@@ -425,7 +438,7 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
               setGameTarget({ gameVersion: next });
               resetResults();
             }}
-            options={GAME_VERSIONS}
+            options={gameVersions}
             className="w-32"
           />
         </div>
@@ -439,11 +452,17 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
               setGameTarget({ loader: next });
               resetResults();
             }}
-            options={LOADERS}
+            options={loaders}
             className="w-32"
           />
         </div>
       </div>
+      {/* Where the two facet lists came from. A one-line, low-emphasis note:
+          a stale cache or the built-in list is honest information, not an
+          error, and it must not move any control in RTL. */}
+      <p className="mt-1 text-caption text-muted-foreground">
+        {t(`metadata.source.${source}`)}
+      </p>
       {instances.length > 0 && (
         <label className="mt-2.5 flex items-center gap-2 text-small text-muted-foreground">
           {t('browse.target')}
@@ -523,12 +542,18 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
               body={t('browse.noResultsBody')}
             />
           ) : (
-            <ResultsTable
-              rows={hits}
-              onOpen={setInspected}
-              onOpenUrl={openProjectPage}
-              onNearEnd={onNearEnd}
-            />
+            viewMode === 'table' ? (
+              <ResultsTable
+                rows={hits}
+                onOpen={setInspected}
+                onOpenUrl={openProjectPage}
+                onNearEnd={onNearEnd}
+              />
+            ) : viewMode === 'cards' ? (
+              <ResultsCards rows={hits} onOpen={setInspected} />
+            ) : (
+              <ResultsList rows={hits} onOpen={setInspected} />
+            )
           )}
         </div>
         <Inspector

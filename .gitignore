@@ -45,4 +45,16 @@ docs.zip
 C*UsersLOQ/
 
 # Agent session data, not part of the project.
-.opencode/
+# Exception: the parity audit workstream outputs are versioned evidence.
+.opencode/*
+!.opencode/analyses/
+.opencode/analyses/*
+!.opencode/analyses/audit/
+.opencode/analyses/audit/*
+!.opencode/analyses/audit/ws*.json
+!.opencode/analyses/audit/prompts/
+!.opencode/analyses/audit/shots/
+!.opencode/analyses/audit/defects.md
+
+# SDD controller scratch (task briefs, review packages, progress ledger)
+.superpowers/
