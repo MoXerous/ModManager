@@ -68,6 +68,12 @@ jobs:
       - name: Locale files are in sync
         run: pnpm i18n:check
 
+      # The bulk action must send every ticked row of the provider on screen.
+      # The type checker cannot see a `.slice(0, 1)`, so this runs the same
+      # planProjectsFor/planIds mapping and checks both UI call sites.
+      - name: Bulk install keeps the whole selection
+        run: pnpm bulk-install:test
+
       # The feature-parity matrix is a reviewed claim about the old app's
       # behaviour against the Rust implementation. A stale or unreviewed claim
       # must fail the build, not ship.

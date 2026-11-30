@@ -20,6 +20,8 @@ import {
 import { ResultsTable } from '../browse/ResultsTable';
 import { ResultsCards } from '../browse/ResultsCards';
 import { ResultsList } from '../browse/ResultsList';
+import { planIds, planProjectsFor } from '../browse/installSelection';
+import { useBrowseSelection } from '../browse/selectionStore';
 import { VIEW_MODES, type ViewMode } from '../browse/viewMode';
 import { InstallPlanDialog } from './InstallPlanDialog';
 import {
@@ -99,9 +101,11 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
   const [moreError, setMoreError] = useState<IpcError | null>(null);
   const [searching, setSearching] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  // The project whose plan is open. The dialog builds and shows the plan; the
-  // row itself only asks for it.
-  const [planTarget, setPlanTarget] = useState<ProjectDto | null>(null);
+  // The projects whose plan is open. One array for both doors: a row's
+  // Details tab wraps its single project, and the bulk action passes every
+  // ticked project of the provider on screen. The dialog builds and shows
+  // the plan; the controls only ask for it.
+  const [planTargets, setPlanTargets] = useState<ProjectDto[] | null>(null);
   // The row the inspector is showing (F-164). A row click opens it; it keeps
   // the snapshot it was opened from, so a replaced result page does not blank
   // the pane mid-read.
@@ -118,6 +122,9 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
   // F-166: a response whose request was superseded must never render. Tauri
   // `invoke()` has no AbortSignal, so the guard is a generation counter.
   const gateRef = useRef(new RequestGate());
+  // The ticks live outside this screen (they survive a new search), so the
+  // bulk action reads them through the store rather than through table state.
+  const selection = useBrowseSelection();
 
   useEffect(() => {
     void curseforgeKeyStatus()
@@ -214,6 +221,35 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
     targetPath.length > 0 &&
     gameVersion.trim().length > 0 &&
     loader.trim().length > 0;
+
+  // What the bulk action can send: `build_install_plan` answers for one
+  // provider, so the count on the button is the rows of the provider on
+  // screen and nothing else.
+  const selectedForProvider = useMemo(
+    () => planProjectsFor(selection.selected, provider),
+    [selection, provider],
+  );
+  // The ids the dialog will send. The button's count and its gate both read
+  // this one mapping, so the label can never promise more than the request.
+  const selectedIds = useMemo(() => planIds(selectedForProvider), [selectedForProvider]);
+  // "No target" covers both halves of the target: the instance (an empty root
+  // is refused by core) and the two facets the plan reads. A missing
+  // CurseForge key already has its own hint above, so it stays out of the
+  // visible line. An empty selection is a local reason a sighted user can fix.
+  const setupIncomplete =
+    instances.length === 0 ||
+    targetPath.length === 0 ||
+    (keyReady && !canInstall);
+  const installReason = setupIncomplete
+    ? t('browse.installNoTarget')
+    : selectedIds.length === 0
+      ? t('browse.inspector.selectedEmpty')
+      : !keyReady
+        ? t('browse.curseforgeKeyMissing')
+        : undefined;
+  // One rule for both doors: the bulk action is the same gate as a Details
+  // install, plus "there is something ticked".
+  const installBlocked = selectedIds.length === 0 || !canInstall;
 
   /**
    * One page of results, at `offset`.
@@ -369,7 +405,9 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
    * the user.
    */
   const openPlan = useCallback((project: ProjectDto) => {
-    setPlanTarget(project);
+    // The Details tab is the one-project door to the same dialog; the bulk
+    // action below opens it with the whole ticked set.
+    setPlanTargets([project]);
   }, []);
 
   /** F-165: the URL cell opens the project page through the opener command;
@@ -529,6 +567,36 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
       <p className="px-5 pt-3 text-small text-muted-foreground">
         {t('browse.results', { count: total })}
       </p>
+      {/* The old results bar's "Download selected", always visible like it was:
+          the count says what would go, the hint says why it cannot. It sits
+          outside the three view components, so table, cards and list all use
+          the same action. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 pt-2">
+        <Button
+          type="button"
+          onClick={() => {
+            if (selectedIds.length > 0) {
+              setPlanTargets(selectedForProvider);
+            }
+          }}
+          disabled={installBlocked}
+          aria-describedby={installReason ? 'browse-install-reason' : undefined}
+        >
+          {t('browse.installSelected', { count: selectedIds.length })}
+        </Button>
+        {installReason && (
+          <p
+            id="browse-install-reason"
+            className={
+              setupIncomplete || selectedIds.length === 0
+                ? 'text-caption text-muted-foreground'
+                : 'sr-only'
+            }
+          >
+            {installReason}
+          </p>
+        )}
+      </div>
       {urlError && (
         <p role="alert" className="px-5 text-small text-status-issue">
           {t('browse.openUrlFailed', { reason: t(`error.${urlError.code}`) })}
@@ -578,16 +646,16 @@ export function BrowsePage({ onInstalled, onOpenSettings }: Props) {
       )}
 
       <InstallPlanDialog
-        open={planTarget !== null}
-        project={planTarget}
+        open={planTargets !== null}
+        projects={planTargets}
         instance={targetInstance}
         gameVersion={gameVersion}
         loader={loader}
-        onClose={() => setPlanTarget(null)}
+        onClose={() => setPlanTargets(null)}
         onInstalled={() => {
           // Close before navigating: Browse unmounts on the page swap, and the
           // next visit must not find a dialog still open over new results.
-          setPlanTarget(null);
+          setPlanTargets(null);
           // The live queue never saw this batch — its events ran in this
           // dialog — so the honest destination is the log of what happened.
           requestDownloadsTab('history');
